@@ -90,6 +90,7 @@ import com.notidoze.app.data.AppSettings
 import com.notidoze.app.data.AppSummary
 import com.notidoze.app.data.NotificationEntity
 import com.notidoze.app.data.SESSION_FOCUS
+import com.notidoze.app.data.SESSION_NONE
 import com.notidoze.app.data.SESSION_PAUSE
 import com.notidoze.app.release.ReleaseManager
 import com.notidoze.app.util.AppUtils
@@ -150,6 +151,18 @@ fun HomeScreen(
             context, Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
     }
+    val exactGranted = remember(resumeTick) {
+        Build.VERSION.SDK_INT < 31 ||
+            context.getSystemService(android.app.AlarmManager::class.java)
+                ?.canScheduleExactAlarms() != false
+    }
+    val batteryGranted = remember(resumeTick) {
+        context.getSystemService(android.os.PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }
+    // 厂商自启动：识别不出机型时不显示，用户点「不再提示」后长期隐藏
+    val vendorName = AppUtils.vendorNameRes()?.let { stringResource(it) }
+    val showVendorHint = vendorName != null && !batteryGranted && !settings.batteryHintDismissed
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { resumeTick++ }
@@ -181,7 +194,9 @@ fun HomeScreen(
             confirmButton = {
                 TextButton(onClick = {
                     clearConfirm = false
-                    scope.launch { dao.markCancelledByIds(pending.map { it.id }) }
+                    // 走统一的丢弃链路：同时重排闹钟、刷新小部件与占位通知，
+                    // 避免清空后仍残留“已暂存 N 条”的占位提示和空闹钟
+                    scope.launch { ReleaseManager.dismissNow(context, pending.map { it.id }) }
                 }) { Text(stringResource(R.string.clear_napping)) }
             },
             dismissButton = {
@@ -253,20 +268,50 @@ fun HomeScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // ── 叫醒可靠性检查：按 监听 → 通知 → 精确闹钟 → 电池 → 厂商自启动 的顺序列出缺失项 ──
+        val missingPerms = mutableListOf<PermItem>()
         if (!listenerGranted) {
-            PermissionBanner(
-                title = stringResource(R.string.listener_not_granted_title),
-                action = stringResource(R.string.grant_action),
-                onClick = { safeStart(AppUtils.notificationListenerSettings()) },
-            )
-        } else if (!postGranted) {
-            PermissionBanner(
-                title = stringResource(R.string.post_not_granted_title),
-                action = stringResource(R.string.grant_action),
-                onClick = {
+            missingPerms += PermItem(
+                title = stringResource(R.string.perm_listener),
+                desc = stringResource(R.string.listener_not_granted_title),
+            ) { safeStart(AppUtils.notificationListenerSettings()) }
+        }
+        if (!postGranted) {
+            missingPerms += PermItem(
+                title = stringResource(R.string.perm_post),
+                desc = stringResource(R.string.post_not_granted_title),
+            ) {
+                if (Build.VERSION.SDK_INT >= 33) {
                     notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                },
-            )
+                }
+            }
+        }
+        if (!exactGranted) {
+            missingPerms += PermItem(
+                title = stringResource(R.string.perm_alarm),
+                desc = stringResource(R.string.perm_alarm_delayed),
+            ) { safeStart(AppUtils.exactAlarmSettings(context)) }
+        }
+        if (!batteryGranted) {
+            missingPerms += PermItem(
+                title = stringResource(R.string.perm_battery),
+                desc = stringResource(R.string.vendor_battery_desc),
+            ) { safeStart(AppUtils.batteryOptimizationIntent(context)) }
+        }
+        if (showVendorHint) {
+            missingPerms += PermItem(
+                title = stringResource(R.string.perm_autostart),
+                desc = stringResource(
+                    R.string.perm_autostart_desc_fmt,
+                    vendorName!!,
+                    stringResource(R.string.app_name),
+                ),
+                dismissLabel = stringResource(R.string.dismiss_hint),
+                onDismiss = { scope.launch { container.settings.setBatteryHintDismissed(true) } },
+            ) { safeStart(AppUtils.vendorBatteryIntent(context)) }
+        }
+        if (missingPerms.isNotEmpty()) {
+            PermissionChecklist(missingPerms)
         }
 
         // ── 打盹中的消息 ──
@@ -382,18 +427,17 @@ fun HomeScreen(
                                 shape = SegmentedButtonDefaults.itemShape(i, modeOptions.size),
                                 onClick = {
                                     scope.launch {
-                                        if (!settings.masterEnabled) {
-                                            container.settings.setMasterEnabled(true)
-                                        }
+                                        val until = System.currentTimeMillis() + durationMin * 60_000L
                                         when (value) {
-                                            MODE_NAP -> container.settings.clearSession()
-                                            MODE_FOCUS -> container.settings.setSession(
-                                                SESSION_FOCUS,
-                                                System.currentTimeMillis() + durationMin * 60_000L,
+                                            // 统一入口：先写会话，暂停时立即叫醒全部打盹中通知
+                                            MODE_NAP -> ReleaseManager.applySession(
+                                                context, SESSION_NONE, 0L,
                                             )
-                                            else -> container.settings.setSession(
-                                                SESSION_PAUSE,
-                                                System.currentTimeMillis() + durationMin * 60_000L,
+                                            MODE_FOCUS -> ReleaseManager.applySession(
+                                                context, SESSION_FOCUS, until,
+                                            )
+                                            else -> ReleaseManager.applySession(
+                                                context, SESSION_PAUSE, until,
                                             )
                                         }
                                     }
@@ -449,8 +493,10 @@ fun HomeScreen(
                                     onSelect = { m ->
                                         durationMin = m
                                         scope.launch {
-                                            container.settings.setSession(
-                                                if (activeMode == MODE_FOCUS) SESSION_FOCUS else SESSION_PAUSE,
+                                            ReleaseManager.applySession(
+                                                context,
+                                                if (activeMode == MODE_FOCUS) SESSION_FOCUS
+                                                else SESSION_PAUSE,
                                                 System.currentTimeMillis() + m * 60_000L,
                                             )
                                         }
@@ -630,27 +676,75 @@ private fun AdvancedSection() {
     }
 }
 
+/** 一项缺失的权限：标题 + 说明 + 处理入口（可选的「不再提示」） */
+private data class PermItem(
+    val title: String,
+    val desc: String?,
+    val dismissLabel: String? = null,
+    val onDismiss: (() -> Unit)? = null,
+    val onClick: () -> Unit,
+)
+
+/** 首页顶部的叫醒可靠性清单：只列缺失项，按影响链路从强到弱排序 */
 @Composable
-private fun PermissionBanner(title: String, action: String, onClick: () -> Unit) {
+private fun PermissionChecklist(items: List<PermItem>) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer,
         ),
     ) {
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f),
-            )
-            Button(onClick = onClick) { Text(action) }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(R.string.perm_checklist_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                    stringResource(R.string.perm_checklist_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+            items.forEach { item ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            item.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        val dismiss = item.onDismiss
+                        if (item.dismissLabel != null && dismiss != null) {
+                            TextButton(onClick = dismiss) {
+                                Text(
+                                    item.dismissLabel,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                            }
+                        }
+                        Button(onClick = item.onClick) {
+                            Text(stringResource(R.string.grant_action))
+                        }
+                    }
+                    item.desc?.let { desc ->
+                        Text(
+                            desc,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

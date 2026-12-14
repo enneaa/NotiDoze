@@ -38,6 +38,7 @@ interface DigestDao {
                     releaseAt = n.releaseAt,
                     status = n.status,
                     muted = n.muted,
+                    originSilent = n.originSilent,
                     burst = n.burst,
                     reason = n.reason,
                 )
@@ -81,6 +82,10 @@ interface DigestDao {
     @Query("DELETE FROM notifications WHERE status = :status")
     suspend fun deleteByStatus(status: Int)
 
+    /** 多选删除历史记录 */
+    @Query("DELETE FROM notifications WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
     /** 消息列表：打盹中 / 已放行 / 已叫醒合并，按到达时间倒序 */
     @Query(
         "SELECT * FROM notifications WHERE status IN (0, 1, 2) " +
@@ -104,6 +109,16 @@ interface DigestDao {
     @Query("SELECT COUNT(*) FROM notifications WHERE packageName = :pkg AND postedAt >= :since")
     suspend fun countByPackageSince(pkg: String, since: Long): Int
 
+    /**
+     * 防轰炸锚点：同应用仍在打盹且由防轰炸触发的最新一条记录。
+     * 后续刷屏通知复用它已排定的叫醒时间，形成同一叫醒窗口。
+     */
+    @Query(
+        "SELECT * FROM notifications WHERE packageName = :pkg AND status = 0 AND burst = 1 " +
+            "ORDER BY releaseAt DESC LIMIT 1"
+    )
+    suspend fun burstAnchor(pkg: String): NotificationEntity?
+
     @Query("SELECT COUNT(*) FROM notifications WHERE status = :status AND postedAt >= :since")
     fun countSince(status: Int, since: Long): Flow<Int>
 
@@ -123,7 +138,8 @@ interface DigestDao {
     @Query("SELECT * FROM notifications ORDER BY postedAt DESC LIMIT 1000")
     fun allMessagesFlow(): Flow<List<NotificationEntity>>
 
-    @Query("DELETE FROM notifications WHERE postedAt < :before")
+    /** 清理历史：只删已放行 / 已叫醒，打盹中的记录必须保留 */
+    @Query("DELETE FROM notifications WHERE postedAt < :before AND status IN (1, 2)")
     suspend fun purgeOlderThan(before: Long)
 }
 

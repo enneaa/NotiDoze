@@ -3,14 +3,9 @@
     <string name="app_name">通知打盹</string>
 
     <!-- 底部导航 -->
-    <string name="nav_home">首页</string>
-    <string name="nav_rules">规则</string>
-    <string name="nav_history">历史</string>
-    <string name="nav_analytics">分析</string>
-
     <!-- 通知渠道 -->
     <string name="channel_release">叫醒通知</string>
-    <string name="channel_release_desc">打盹结束或手动叫醒的通知都从这里送达（静音重发也走此渠道，无声音）</string>
+    <string name="channel_release_desc">打盹结束或手动叫醒的通知都从这里送达，沿用系统默认提示音与震动</string>
     <string name="channel_mute">静音重发</string>
     <string name="channel_mute_desc">静音动作的通知从这里无声重发，低重要性不弹横幅</string>
     <string name="channel_placeholder">打盹占位</string>
@@ -45,9 +40,6 @@
     <string name="next_wake_label">下次叫醒</string>
     <string name="no_napping">暂无打盹中的通知</string>
     <string name="wake_in_minutes_fmt">约 %1$d 分钟后叫醒 %2$d 条通知</string>
-    <string name="stat_napping">打盹中</string>
-    <string name="stat_passed_today">今日放行</string>
-    <string name="stat_released_today">今日叫醒</string>
     <string name="paused_until_fmt">打盹已暂停至 %1$s</string>
     <string name="resume_nap">恢复打盹</string>
 
@@ -228,39 +220,6 @@
     <string name="keyword_rule_delete_confirm_text">确定删除该关键字规则？</string>
 
     <!-- AI 智能 -->
-    <string name="ai_title">AI 智能</string>
-    <string name="ai_enable">AI 接入</string>
-    <string name="ai_enable_desc">接入 OpenAI 兼容服务后，AI 可参与通知判定与规则推荐</string>
-    <string name="ai_base_url">服务地址</string>
-    <string name="ai_base_url_hint">如 https://api.deepseek.com/v1</string>
-    <string name="ai_api_key">API Key</string>
-    <string name="ai_model">模型名（如 deepseek-chat）</string>
-    <string name="ai_save">保存配置</string>
-    <string name="ai_saved">已保存</string>
-    <string name="ai_judge_enable">AI 智能判定</string>
-    <string name="ai_judge_desc">打盹通知由 AI 判断重要性，重要的立即叫醒；判定失败按原计划打盹。AI 只会提前叫醒，不会延迟任何通知</string>
-    <string name="ai_send_scope">发送给 AI 的内容</string>
-    <string name="ai_test">测试连接</string>
-    <string name="ai_test_ok">连接成功</string>
-    <string name="ai_test_fail">连接失败：%1$s</string>
-    <string name="ai_privacy_warn">注意：启用后相关通知内容会发送到上述 AI 服务（本地保存，不上传到其他任何地方）</string>
-    <string name="ai_not_configured">AI 未启用或未配置（首页 → 高级设置 → AI 智能）</string>
-    <string name="ai_advice">AI 推荐</string>
-    <string name="ai_advice_loading">正在分析最近的通知记录…</string>
-    <string name="ai_advice_empty">没有产生可用的建议</string>
-    <string name="ai_advice_fail">分析失败：%1$s</string>
-    <string name="ai_advice_retry">重试</string>
-    <string name="ai_adopt">采纳</string>
-    <string name="ai_adopted">已采纳</string>
-    <string name="ai_chat_title">通知 AI 助手</string>
-    <string name="ai_chat_entry">AI 助手</string>
-    <string name="ai_chat_entry_desc">基于最近的通知记录提问、分析打扰模式</string>
-    <string name="ai_chat_open">开始对话</string>
-    <string name="ai_chat_input">输入问题…</string>
-    <string name="ai_chat_send">发送</string>
-    <string name="ai_chat_clear">清空对话</string>
-    <string name="ai_chat_empty">向我提问，例如：「最近哪类通知最多？」「哪些应用最打扰我？」「帮我总结今天错过的重要消息」</string>
-
     <!-- 决策原因 -->
     <string name="nap_reason_fmt">打盹原因：%1$s</string>
     <string name="pass_reason_fmt">放行原因：%1$s</string>
@@ -313,9 +272,6 @@
     <string name="app_keyword_add">添加关键字规则</string>
     <string name="kw_rule_disabled">已停用</string>
     <string name="window_global_desc">跟随首页「打盹时段」；选择自定义或反向时段时以本规则为准</string>
-    <string name="more_expand">更多设置</string>
-    <string name="more_collapse">收起更多设置</string>
-    <string name="diag_ai">AI 智能判定</string>
     <string name="rule_new">新建规则</string>
     <string name="rule_edit">编辑规则</string>
     <string name="rule_order_hint">规则从上到下依次匹配，第一条命中的生效；未命中走全局兜底</string>
@@ -335,7 +291,6 @@
     <string name="quick_wake_all">全部叫醒</string>
     <string name="section_pass_conditions">放行条件</string>
     <string name="section_fallback">全局兜底</string>
-    <string name="section_look_ai">外观与 AI</string>
     <string name="move_top">置顶</string>
     <string name="move_up">上移</string>
     <string name="move_down">下移</string>
@@ -346,11 +301,6 @@
     <string name="fallback_burst_fmt">防轰炸：%1$s</string>
     <string name="on">开</string>
     <string name="off">关</string>
-    <string name="tab_home">首页</string>
-    <string name="tab_analytics">消息</string>
-    <string name="subtab_stats">统计</string>
-    <string name="subtab_history">记录</string>
-    <string name="settings_title">设置</string>
     <string name="back">返回</string>
     <string name="settings_section_strategy">拦截策略</string>
     <string name="settings_section_data">数据</string>
@@ -374,18 +324,7 @@
     <string name="more_actions">更多操作</string>
     <string name="open_failed">无法打开该应用</string>
     <string name="inbox_summary_fmt">%1$d 条打盹中 · 最近 %2$s 叫醒</string>
-    <string name="subtab_ai">AI 分析</string>
-    <string name="stat_overview_fmt">近 7 日 %1$d 条 · 今日 %2$d 条</string>
-    <string name="ai_analysis_title">AI 消息分析</string>
-    <string name="ai_analysis_desc">选定时间与应用范围，与 AI 对话分析你的通知：谁在打扰你、错过了什么、建议哪些规则</string>
-    <string name="ai_analysis_start">开始 AI 对话</string>
-    <string name="range_today">今天</string>
-    <string name="range_7d">近 7 天</string>
-    <string name="range_30d">近 30 天</string>
     <string name="range_all">全部</string>
-    <string name="range_all_apps">全部应用</string>
-    <string name="rule_ai">AI 智能判定</string>
-    <string name="rule_ai_desc">命中后由 AI 判断重要性：重要立即叫醒，不重要正常打盹</string>
     <string name="settings_section_nap">打盹参数</string>
     <string name="master_on_short">运行中</string>
     <string name="master_off_short">已停止</string>
@@ -401,10 +340,6 @@
     <string name="master_off_hint">打开总开关后，新通知才会开始打盹</string>
     <string name="rules_subtitle_fmt">共 %1$d 条 · 首条命中生效，长按可排序</string>
     <string name="fallback_summary_fmt">未命中任何规则时：打盹 %1$s</string>
-    <string name="stat_week_label">近 7 日</string>
-    <string name="stat_today_label">今日</string>
-    <string name="action_ai_short">AI 判定</string>
-    <string name="ai_chat_action">AI 对话</string>
     <string name="inbox_wake_at">叫醒</string>
 
     <!-- 模式与消息页 -->
@@ -452,8 +387,6 @@
     <string name="action_discard_desc">直接清除通知：不提醒、不打盹，仅保留在消息记录里</string>
     <string name="status_discarded">已清除</string>
     <string name="behavior_discard">直接清除</string>
-    <string name="tab_more">更多</string>
-    <string name="more_title">更多</string>
     <string name="messages_title">消息</string>
     <string name="messages_all_title">全部消息</string>
     <string name="messages_empty">还没有出现过的消息</string>
@@ -466,16 +399,7 @@
     <string name="app_message_empty">该应用还没有消息</string>
 
     <!-- 分析 -->
-    <string name="analytics_title">消息</string>
-    <string name="weekly_title">近 7 日通知量</string>
     <string name="empty_records">还没有通知记录</string>
-    <string name="top_apps_title">最打扰的应用</string>
-    <string name="total_fmt">共 %1$d 条</string>
-    <string name="stat_line_fmt">打盹 %1$d · 放行 %2$d · 叫醒 %3$d</string>
-    <string name="legend_nap">打盹</string>
-    <string name="legend_pass">放行</string>
-    <string name="legend_wake">叫醒</string>
-
     <!-- CSV 导出 -->
     <string name="csv_header">状态,应用,包名,标题,内容,送达时间,计划叫醒,实际叫醒,静音</string>
     <string name="status_napping">打盹中</string>
@@ -484,4 +408,15 @@
     <string name="status_cancelled">已撤回</string>
     <string name="yes">是</string>
     <string name="no">否</string>
+    <string name="perm_checklist_title">叫醒可靠性检查</string>
+    <string name="perm_checklist_desc">以下项目未就绪，可能导致通知无法拦截或叫醒延迟</string>
+    <string name="perm_autostart">厂商自启动</string>
+    <string name="perm_autostart_desc_fmt">%1$s 的系统会限制后台自启动，建议在厂商设置里允许「%2$s」自启动与后台运行</string>
+    <string name="perm_alarm_delayed">未授予精确闹钟，叫醒可能延迟</string>
+    <string name="channel_release_silent">叫醒通知（静默）</string>
+    <string name="channel_release_silent_desc">原通知渠道本身静音时，叫醒也从这里无声送达</string>
+    <string name="export_privacy_title">导出前请注意</string>
+    <string name="export_privacy_text">CSV 为明文文件，包含通知标题与正文，请妥善保管，分享前确认内容。</string>
+    <string name="export_done">已导出</string>
+    <string name="export_failed">导出失败，请重试</string>
 </resources>

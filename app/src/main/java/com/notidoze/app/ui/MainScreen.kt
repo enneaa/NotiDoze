@@ -30,7 +30,7 @@ fun MainScreen() {
     var openAll by remember { mutableStateOf(false) }
 
     if (openAll) {
-        AppMessagesView(summary = null, onBack = { openAll = false })
+        HistoryView(onBack = { openAll = false })
         return
     }
 

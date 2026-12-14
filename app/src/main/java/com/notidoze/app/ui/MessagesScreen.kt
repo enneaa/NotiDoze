@@ -582,6 +582,7 @@ private fun AppBehaviorDialog(pkg: String, appName: String, onDismiss: () -> Uni
                             )
                         )
                     }
+                    container.ruleEngine.invalidateCache()
                 }
                 onDismiss()
             }) { Text(stringResource(R.string.save)) }

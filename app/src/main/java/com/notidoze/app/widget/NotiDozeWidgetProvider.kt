@@ -24,7 +24,8 @@ class NotiDozeWidgetProvider : AppWidgetProvider() {
         val result = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                WidgetUpdater.update(context)
+                // 冷启动补偿：进程可能刚被拉起，先叫醒逾期项并重排闹钟（onTrigger 内会刷新小部件）
+                ReleaseManager.onTrigger(context)
             } finally {
                 result.finish()
             }

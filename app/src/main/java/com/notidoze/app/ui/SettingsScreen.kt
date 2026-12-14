@@ -143,6 +143,8 @@ fun SettingsSection() {
                     PermissionRow(
                         title = stringResource(R.string.perm_alarm),
                         granted = exactGranted,
+                        hint = if (exactGranted) null
+                        else stringResource(R.string.perm_alarm_delayed),
                         onOpen = { safeStart(AppUtils.exactAlarmSettings(context)) },
                     )
                     HorizontalDivider()
@@ -315,7 +317,12 @@ fun SettingsSection() {
 
 /** 权限行：名称 + 状态 + 未开启时的入口 */
 @Composable
-private fun PermissionRow(title: String, granted: Boolean, onOpen: () -> Unit) {
+private fun PermissionRow(
+    title: String,
+    granted: Boolean,
+    hint: String? = null,
+    onOpen: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -332,6 +339,13 @@ private fun PermissionRow(title: String, granted: Boolean, onOpen: () -> Unit) {
                 color = if (granted) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.error,
             )
+            if (!granted && hint != null) {
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (!granted) {
             TextButton(onClick = onOpen) {

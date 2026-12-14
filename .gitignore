@@ -11,3 +11,6 @@ captures/
 *.keystore
 *.apk
 .DS_Store
+
+# Gradle Wrapper 的 jar 必须随仓库交付（覆盖全局忽略 *.jar 的设置）
+!gradle/wrapper/gradle-wrapper.jar
