@@ -1,0 +1,29 @@
+NotiDoze（通知打盹）—— Android 通知定时叫醒
+Copyright (C) 2026 NotiDoze contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+
+--------------------------------------------------------------------------------
+第三方借鉴声明 / Third-party attribution
+
+本项目的部分设计与实现策略（免拦截放行清单、通知撤下与代发还原等）
+参考了 GPLv3 授权的开源项目 ReNotify。依据 GPLv3 的要求，本文件及
+相应源码同样以 GPLv3 发布；如需复用本项目中与上述策略相关的代码，
+请一并遵守 GNU General Public License v3。
+
+Some design decisions and strategies (never-intercept allow list,
+dismiss-and-repost restore behavior) in this project are derived from
+the GPLv3 open-source project ReNotify. Accordingly, this project and
+the related source files are licensed under the GNU General Public
+License v3 as well.
