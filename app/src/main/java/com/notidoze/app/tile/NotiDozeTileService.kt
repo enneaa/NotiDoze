@@ -1,23 +1,23 @@
 package com.notidoze.app.tile
 
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.notidoze.app.NotiDozeApp
 import com.notidoze.app.data.SESSION_NONE
 import com.notidoze.app.data.SESSION_PAUSE
-import com.notidoze.app.release.PlaceholderNotifier
 import com.notidoze.app.release.ReleaseManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
  * 快捷磁贴：暂停打盹 1 小时 / 恢复。
  * 暂停时立即叫醒已暂存的通知，暂停期间新通知直接放行。
+ * 与首页共用 ReleaseManager.applySession，保证行为一致。
  */
 class NotiDozeTileService : TileService() {
 
@@ -29,6 +29,10 @@ class NotiDozeTileService : TileService() {
         val container = (applicationContext as NotiDozeApp).container
         observeJob = scope.launch {
             container.settings.settings.collect { render(it) }
+        }
+        // 冷启动补偿：磁贴首次展开时进程常是刚拉起的，顺带叫醒逾期项并重排闹钟
+        scope.launch(Dispatchers.IO) {
+            ReleaseManager.onTrigger(applicationContext)
         }
     }
 
@@ -46,14 +50,10 @@ class NotiDozeTileService : TileService() {
             val now = System.currentTimeMillis()
             val paused = settings.sessionMode == SESSION_PAUSE && settings.sessionUntil > now
             if (paused) {
-                container.settings.clearSession()
+                ReleaseManager.applySession(appContext, SESSION_NONE, 0L)
             } else {
-                container.settings.setSession(SESSION_PAUSE, now + 60 * 60_000L)
-                val dao = container.database.digestDao()
-                val ids = dao.pendingFlow().first().map { it.id }
-                ReleaseManager.releaseNow(appContext, ids)
+                ReleaseManager.applySession(appContext, SESSION_PAUSE, now + 60 * 60_000L)
             }
-            PlaceholderNotifier.update(appContext)
         }
     }
 
@@ -68,10 +68,13 @@ class NotiDozeTileService : TileService() {
             settings.sessionUntil > System.currentTimeMillis()
         tile.state = if (paused) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = getString(com.notidoze.app.R.string.tile_label)
-        tile.subtitle = if (paused) {
-            getString(com.notidoze.app.R.string.tile_paused)
-        } else {
-            getString(com.notidoze.app.R.string.tile_pause_hint)
+        // Tile.setSubtitle 是 API 29 才有的方法，minSdk 26 必须守卫
+        if (Build.VERSION.SDK_INT >= 29) {
+            tile.subtitle = if (paused) {
+                getString(com.notidoze.app.R.string.tile_paused)
+            } else {
+                getString(com.notidoze.app.R.string.tile_pause_hint)
+            }
         }
         tile.updateTile()
     }

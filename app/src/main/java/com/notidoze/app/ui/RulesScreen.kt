@@ -93,6 +93,16 @@ fun RulesSection() {
     val rules by ruleDao.allFlow().collectAsState(initial = emptyList())
     val settings by container.settings.settings.collectAsState(initial = AppSettings())
 
+    // 规则写入后立即失效 RuleEngine 缓存（否则最多 2s 仍按旧规则判定）
+    val saveRule: suspend (RuleEntity) -> Unit = { rule ->
+        ruleDao.put(rule)
+        container.ruleEngine.invalidateCache()
+    }
+    val deleteRule: suspend (Long) -> Unit = { id ->
+        ruleDao.deleteById(id)
+        container.ruleEngine.invalidateCache()
+    }
+
     var editing by remember { mutableStateOf<RuleEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<RuleEntity?>(null) }
 
@@ -103,7 +113,7 @@ fun RulesSection() {
             text = { Text(stringResource(R.string.rule_delete_confirm_text)) },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch { ruleDao.deleteById(target.id) }
+                    scope.launch { deleteRule(target.id) }
                     deleteTarget = null
                 }) { Text(stringResource(R.string.delete)) }
             },
@@ -120,12 +130,12 @@ fun RulesSection() {
             initial = current,
             onDismiss = { editing = null },
             onSave = { rule ->
-                scope.launch { ruleDao.put(rule) }
+                scope.launch { saveRule(rule) }
                 editing = null
             },
             onDelete = {
                 if (current.id != 0L) {
-                    scope.launch { ruleDao.deleteById(current.id) }
+                    scope.launch { deleteRule(current.id) }
                 }
                 editing = null
             },
@@ -189,10 +199,10 @@ fun RulesSection() {
                             rule = rule,
                             onClick = { editing = rule },
                             onToggle = { enabled ->
-                                scope.launch { ruleDao.put(rule.copy(enabled = enabled)) }
+                                scope.launch { saveRule(rule.copy(enabled = enabled)) }
                             },
                             onDelete = { deleteTarget = rule },
-                            onMove = { target -> moveRule(rule, target, rules, scope) { ruleDao.put(it) } },
+                            onMove = { target -> moveRule(rule, target, rules, scope) { saveRule(it) } },
                         )
                     }
                 }
