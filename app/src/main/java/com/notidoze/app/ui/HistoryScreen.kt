@@ -4,8 +4,9 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,22 +16,31 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,10 +61,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,11 +83,13 @@ import com.notidoze.app.data.STATUS_RELEASED
 import com.notidoze.app.release.ReleaseManager
 import com.notidoze.app.util.AppUtils
 import com.notidoze.app.util.CsvExporter
+import com.notidoze.app.util.TimeFmt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -81,25 +99,52 @@ private const val HISTORY_TAB_PASSED = 2
 private const val HISTORY_TAB_RELEASED = 3
 
 /**
- * 历史页：状态 tab + 搜索 + 多选批量操作 + CSV 导出。
+ * 历史页：状态 tab + 搜索 + 按天分组列表 + 长按进入多选批量操作 + CSV 导出。
  * 数据复用 recentFlow / passedFlow / releasedFlow / deleteByStatus。
+ *
+ * 多选交互：普通态行内不再有 Checkbox，长按任意一行进入多选并选中该行；
+ * 多选态下顶栏变为上下文栏（关闭 / 已选 N 项 / 全选），底栏提供叫醒与删除。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HistoryView(onBack: () -> Unit) {
     val context = LocalContext.current
     val container = (context.applicationContext as NotiDozeApp).container
     val dao = container.database.digestDao()
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
 
     var tab by rememberSaveable { mutableIntStateOf(HISTORY_TAB_ALL) }
     var query by rememberSaveable { mutableStateOf("") }
+    var selectionMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var detail by remember { mutableStateOf<NotificationEntity?>(null) }
     var clearConfirm by remember { mutableStateOf(false) }
     var exportConfirm by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<List<NotificationEntity>>(emptyList()) }
-    BackHandler { onBack() }
+
+    fun exitSelection() {
+        selectionMode = false
+        selected = emptySet()
+    }
+
+    fun toggleSelection(id: Long) {
+        val next = if (id in selected) selected - id else selected + id
+        selected = next
+        selectionMode = next.isNotEmpty()
+    }
+
+    // 清除搜索与筛选：同时退出多选，回到「全部」tab
+    fun clearFilters() {
+        query = ""
+        tab = HISTORY_TAB_ALL
+        exitSelection()
+    }
+
+    // 系统返回：多选态先退出多选，再退出页面
+    BackHandler {
+        if (selectionMode) exitSelection() else onBack()
+    }
 
     val sourceFlow: Flow<List<NotificationEntity>> = remember(tab) {
         when (tab) {
@@ -110,7 +155,7 @@ fun HistoryView(onBack: () -> Unit) {
         }
     }
     val source by sourceFlow.collectAsState(initial = emptyList())
-    val messages = remember(source, query) {
+    val filtered = remember(source, query) {
         val q = query.trim()
         if (q.isEmpty()) source else source.filter {
             it.appName.contains(q, true) ||
@@ -118,6 +163,18 @@ fun HistoryView(onBack: () -> Unit) {
                 it.text.contains(q, true)
         }
     }
+    // 按到达时间倒序，保证分组内与分组间都是最新在前
+    val messages = remember(filtered) {
+        filtered.sortedWith(
+            compareByDescending<NotificationEntity> { it.postedAt }.thenByDescending { it.id }
+        )
+    }
+    val todayStart = remember { dayStartOf(System.currentTimeMillis()) }
+    val dayGroups = remember(messages) { messages.groupBy { dayStartOf(it.postedAt) } }
+    val selectedItems = messages.filter { it.id in selected }
+    val canWake = selectedItems.any { it.status == STATUS_NAPPING }
+    val canDelete = selectedItems.any { it.status != STATUS_NAPPING }
+    val allSelected = messages.isNotEmpty() && messages.all { it.id in selected }
 
     // SAF 导出：取消时不写文件，因此不会产生空文件
     val exportLauncher = rememberLauncherForActivityResult(
@@ -155,7 +212,7 @@ fun HistoryView(onBack: () -> Unit) {
                         // 只清已放行 / 已叫醒，打盹中的记录必须保留
                         dao.deleteByStatus(STATUS_PASSED)
                         dao.deleteByStatus(STATUS_RELEASED)
-                        selected = emptySet()
+                        exitSelection()
                     }
                 }) { Text(stringResource(R.string.clear_all)) }
             },
@@ -171,7 +228,19 @@ fun HistoryView(onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { exportConfirm = false },
             title = { Text(stringResource(R.string.export_privacy_title)) },
-            text = { Text(stringResource(R.string.export_privacy_text)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.export_confirm_fmt, pendingExport.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        stringResource(R.string.export_privacy_text),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     exportConfirm = false
@@ -207,51 +276,156 @@ fun HistoryView(onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            stringResource(R.string.history_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        if (messages.isNotEmpty()) {
-                            Text(
-                                stringResource(R.string.messages_app_count_fmt, messages.size),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (selectionMode) {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = { exitSelection() }) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.close),
                             )
                         }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
+                    },
+                    title = {
+                        Text(
+                            stringResource(R.string.selected_count_fmt, selectedItems.size),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = {
-                        if (messages.isNotEmpty()) {
-                            pendingExport = messages
-                            exportConfirm = true
+                    },
+                    actions = {
+                        TextButton(onClick = {
+                            if (allSelected) exitSelection()
+                            else selected = messages.map { it.id }.toSet()
+                        }) {
+                            Text(
+                                stringResource(
+                                    if (allSelected) R.string.deselect_all
+                                    else R.string.select_all
+                                )
+                            )
                         }
-                    }) {
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                stringResource(R.string.history_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (messages.isNotEmpty()) {
+                                Text(
+                                    stringResource(R.string.messages_app_count_fmt, messages.size),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back),
+                            )
+                        }
+                    },
+                    actions = {
+                        val actionsEnabled = messages.isNotEmpty()
+                        val actionsAlpha = if (actionsEnabled) 1f else 0.38f
+                        IconButton(
+                            onClick = {
+                                if (actionsEnabled) {
+                                    pendingExport = messages
+                                    exportConfirm = true
+                                }
+                            },
+                            enabled = actionsEnabled,
+                            modifier = Modifier.alpha(actionsAlpha),
+                        ) {
+                            Icon(
+                                Icons.Filled.FileDownload,
+                                contentDescription = stringResource(R.string.export_csv),
+                            )
+                        }
+                        IconButton(
+                            onClick = { if (actionsEnabled) clearConfirm = true },
+                            enabled = actionsEnabled,
+                            modifier = Modifier.alpha(actionsAlpha),
+                        ) {
+                            Icon(
+                                Icons.Filled.DeleteSweep,
+                                contentDescription = stringResource(R.string.clear_all),
+                            )
+                        }
+                    },
+                )
+            }
+        },
+        bottomBar = {
+            if (selectionMode) {
+                BottomAppBar {
+                    TextButton(
+                        onClick = {
+                            val ids = selectedItems
+                                .filter { it.status == STATUS_NAPPING }
+                                .map { it.id }
+                            exitSelection()
+                            if (ids.isNotEmpty()) {
+                                scope.launch { ReleaseManager.releaseNow(context, ids) }
+                            }
+                        },
+                        enabled = canWake,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         Icon(
-                            Icons.Filled.FileDownload,
-                            contentDescription = stringResource(R.string.export_csv),
+                            Icons.Filled.NotificationsActive,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
                         )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.wake_btn))
                     }
-                    IconButton(onClick = { clearConfirm = true }) {
+                    TextButton(
+                        onClick = {
+                            // 打盹中的记录走 dismissNow（保持“删除即丢弃”语义），其余直接删库
+                            val napping = selectedItems
+                                .filter { it.status == STATUS_NAPPING }
+                                .map { it.id }
+                            val history = selectedItems
+                                .filter { it.status != STATUS_NAPPING }
+                                .map { it.id }
+                            exitSelection()
+                            if (napping.isNotEmpty() || history.isNotEmpty()) {
+                                scope.launch {
+                                    if (napping.isNotEmpty()) {
+                                        ReleaseManager.dismissNow(context, napping)
+                                    }
+                                    if (history.isNotEmpty()) {
+                                        dao.deleteByIds(history)
+                                    }
+                                }
+                            }
+                        },
+                        enabled = canDelete,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                    ) {
                         Icon(
-                            Icons.Filled.DeleteSweep,
-                            contentDescription = stringResource(R.string.clear_all),
+                            Icons.Filled.Delete,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
                         )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.delete))
                     }
-                },
-            )
+                }
+            }
         },
     ) { pad ->
         Column(
@@ -261,9 +435,29 @@ fun HistoryView(onBack: () -> Unit) {
         ) {
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = {
+                    query = it
+                    if (selectionMode) exitSelection()
+                },
                 placeholder = { Text(stringResource(R.string.search_hint)) },
                 singleLine = true,
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.clear_search),
+                            )
+                        }
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        focusManager.clearFocus()
+                        if (selectionMode) exitSelection()
+                    },
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -286,7 +480,7 @@ fun HistoryView(onBack: () -> Unit) {
                             selected = tab == value,
                             onClick = {
                                 tab = value
-                                selected = emptySet()
+                                exitSelection()
                             },
                             label = { Text(stringResource(label)) },
                         )
@@ -294,57 +488,9 @@ fun HistoryView(onBack: () -> Unit) {
                 }
             }
 
-            if (selected.isNotEmpty()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.selected_count_fmt, selected.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 4.dp),
-                    )
-                    TextButton(onClick = {
-                        selected = messages.map { it.id }.toSet()
-                    }) { Text(stringResource(R.string.select_all)) }
-                    TextButton(onClick = {
-                        val ids = selected
-                        selected = emptySet()
-                        scope.launch {
-                            val napping = messages
-                                .filter { it.id in ids && it.status == STATUS_NAPPING }
-                                .map { it.id }
-                            if (napping.isNotEmpty()) {
-                                ReleaseManager.releaseNow(context, napping)
-                            }
-                        }
-                    }) { Text(stringResource(R.string.wake_btn)) }
-                    TextButton(onClick = {
-                        val ids = selected
-                        selected = emptySet()
-                        scope.launch {
-                            val napping = messages
-                                .filter { it.id in ids && it.status == STATUS_NAPPING }
-                                .map { it.id }
-                            val history = (ids - napping.toSet()).toList()
-                            if (napping.isNotEmpty()) {
-                                ReleaseManager.dismissNow(context, napping)
-                            }
-                            if (history.isNotEmpty()) {
-                                dao.deleteByIds(history)
-                            }
-                        }
-                    }) { Text(stringResource(R.string.delete)) }
-                }
-            }
-
-            if (messages.isEmpty()) {
-                Box(
+            when {
+                // 该 tab 本身没有记录
+                source.isEmpty() -> Box(
                     Modifier
                         .fillMaxSize()
                         .padding(24.dp),
@@ -363,22 +509,30 @@ fun HistoryView(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            } else {
-                LazyColumn(
+
+                // 有记录，但当前搜索条件没有命中
+                messages.isEmpty() -> NoMatchState(onClear = { clearFilters() })
+
+                else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(messages, key = { it.id }) { n ->
-                        HistoryRow(
-                            item = n,
-                            checked = n.id in selected,
-                            onToggle = {
-                                selected = if (n.id in selected) selected - n.id
-                                else selected + n.id
-                            },
-                            onClick = { detail = n },
-                        )
+                    dayGroups.forEach { (day, dayItems) ->
+                        stickyHeader(key = "history-day-$day") {
+                            DayHeader(TimeFmt.dayLabel(context, day))
+                        }
+                        items(dayItems, key = { it.id }) { n ->
+                            HistoryRow(
+                                item = n,
+                                checked = n.id in selected,
+                                isToday = day == todayStart,
+                                onClick = {
+                                    if (selectionMode) toggleSelection(n.id) else detail = n
+                                },
+                                onLongClick = { toggleSelection(n.id) },
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -386,27 +540,101 @@ fun HistoryView(onBack: () -> Unit) {
     }
 }
 
+/** 分组用：把时间戳对齐到当天 00:00 */
+private fun dayStartOf(ts: Long): Long = Calendar.getInstance().run {
+    timeInMillis = ts
+    set(Calendar.HOUR_OF_DAY, 0)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+    timeInMillis
+}
+
+/** 按天分组的 sticky 标题 */
+@Composable
+private fun DayHeader(label: String) {
+    Text(
+        label,
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            // 与 Scaffold 容器同色，滚动时挡住下方内容
+            .background(MaterialTheme.colorScheme.background)
+            .padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+    )
+}
+
+/** 有记录但搜索 / 筛选无结果时的空态 */
+@Composable
+private fun NoMatchState(onClear: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            Icons.Filled.SearchOff,
+            contentDescription = null,
+            modifier = Modifier.size(40.dp),
+            tint = MaterialTheme.colorScheme.outlineVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            stringResource(R.string.no_match_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.no_match_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(16.dp))
+        FilledTonalButton(onClick = onClear) {
+            Text(stringResource(R.string.clear_filters))
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HistoryRow(
     item: NotificationEntity,
     checked: Boolean,
-    onToggle: () -> Unit,
+    isToday: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val longPressLabel = stringResource(R.string.row_long_press_select)
     Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = if (checked) MaterialTheme.colorScheme.surfaceContainerHigh
+            else MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .combinedClickable(
+                    onLongClickLabel = longPressLabel,
+                    onLongClick = onLongClick,
+                    onClick = onClick,
+                )
+                .semantics { this.selected = checked }
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Checkbox(checked = checked, onCheckedChange = { onToggle() })
             AppIcon(item.packageName, 30.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -432,15 +660,10 @@ private fun HistoryRow(
                 }
             }
             Text(
-                fmtTime(if (item.status == STATUS_RELEASED) item.releasedAt else item.postedAt),
+                if (isToday) TimeFmt.clock(context, item.postedAt)
+                else TimeFmt.dateTime(context, item.postedAt),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Icon(
-                Icons.Filled.MoreVert,
-                contentDescription = stringResource(R.string.more_actions),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 4.dp),
             )
         }
     }
@@ -478,7 +701,7 @@ private fun HistoryStatusBadge(item: NotificationEntity) {
     ) {
         Text(
             stringResource(label),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            style = MaterialTheme.typography.labelSmall,
             color = textColor,
         )
     }
@@ -500,7 +723,7 @@ private fun HistoryDetailDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    "${item.appName} · ${fmtDateTime(item.postedAt)}",
+                    "${item.appName} · ${TimeFmt.dateTime(context, item.postedAt)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -512,13 +735,19 @@ private fun HistoryDetailDialog(
                 }
                 if (napping) {
                     Text(
-                        stringResource(R.string.planned_wake_fmt, fmtDateTime(item.releaseAt)),
+                        stringResource(
+                            R.string.planned_wake_fmt,
+                            TimeFmt.dateTime(context, item.releaseAt),
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else if (item.releasedAt > 0) {
                     Text(
-                        stringResource(R.string.released_at_fmt, fmtDateTime(item.releasedAt)),
+                        stringResource(
+                            R.string.released_at_fmt,
+                            TimeFmt.dateTime(context, item.releasedAt),
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -600,9 +829,3 @@ private fun exportFileName(): String {
     val fmt = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US)
     return "notidoze-${fmt.format(Date())}.csv"
 }
-
-private fun fmtTime(ts: Long): String =
-    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
-
-private fun fmtDateTime(ts: Long): String =
-    SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(ts))

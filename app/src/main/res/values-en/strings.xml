@@ -419,4 +419,72 @@
     <string name="export_privacy_text">The CSV is plain text and contains notification titles and content. Keep it safe and review it before sharing.</string>
     <string name="export_done">Exported</string>
     <string name="export_failed">Export failed, please retry</string>
+
+    <!-- Home permission checklist & mode switching -->
+    <string name="perm_progress_fmt">%1$d of %2$d done</string>
+    <string name="perm_optional_label">Optional</string>
+    <string name="perm_required_label">Required</string>
+    <string name="perm_background">Background &amp; autostart</string>
+    <string name="perm_summary_fmt">%1$d item(s) left</string>
+    <string name="perm_expand">Expand</string>
+    <string name="perm_collapse">Collapse</string>
+    <string name="perm_vendor_unknown">Not set</string>
+    <string name="perm_optional_note">Optional: snoozing and wake-ups work without it</string>
+    <string name="pause_confirm_title">Pausing wakes notifications now</string>
+    <string name="pause_confirm_text_fmt">%1$d notification(s) are napping. Pausing wakes them immediately; new notifications pass through afterwards.</string>
+    <string name="pause_and_wake">Pause and wake</string>
+    <string name="snackbar_paused_fmt">Paused until %1$s</string>
+    <string name="snackbar_end_pause">End pause</string>
+    <string name="snackbar_master_auto_on">Snoozing turned on automatically</string>
+    <string name="cleared_count_fmt">Cleared %1$d item(s)</string>
+    <string name="undo">Undo</string>
+
+    <!-- History -->
+    <string name="history_today">Today</string>
+    <string name="history_yesterday">Yesterday</string>
+    <string name="history_date_pattern">MMM d</string>
+    <string name="date_time_fmt">%1$s %2$s</string>
+
+    <!-- Rule editor -->
+    <string name="rule_cat_any">Any</string>
+    <string name="calendar_perm_warning">Calendar permission is missing, calendar rules cannot be saved</string>
+    <string name="perm_go_grant">Grant</string>
+    <string name="burst_window_label">Window</string>
+    <string name="burst_count_label">Threshold</string>
+    <string name="empty_rule_confirm_title">Save this rule?</string>
+    <string name="empty_rule_confirm_text">No conditions are set. It will apply to all apps once saved.</string>
+    <string name="empty_rule_confirm_action">Save anyway</string>
+    <string name="rule_position_fmt">Rule %1$d</string>
+
+    <!-- Widget & tile -->
+    <string name="widget_mode_paused_fmt">Paused until %1$s</string>
+    <string name="widget_mode_focus_fmt">Focus until %1$s</string>
+    <string name="tile_label_napping">Snoozing</string>
+    <string name="tile_label_paused">Paused</string>
+
+    <!-- Diagnostics & global usability -->
+    <string name="diag_copy">Copy diagnostics</string>
+    <string name="diag_copied">Copied to clipboard</string>
+    <string name="diag_copy_failed">Copy failed</string>
+    <string name="diag_selftest_ok_fmt">Chain OK (%1$s)</string>
+    <string name="diag_selftest_fail">Self-test not triggered</string>
+    <string name="diag_selftest_wait">Running self-test…</string>
+    <string name="secs_fmt">%1$s s</string>
+    <string name="dot_fmt">%1$s · %2$s</string>
+    <string name="count_overflow">99+</string>
+
+    <!-- History: contextual bar / day groups / empty states / export confirm -->
+    <string name="deselect_all">Deselect all</string>
+    <string name="row_long_press_select">Select</string>
+    <string name="no_match_title">No matching records</string>
+    <string name="no_match_desc">Try another keyword, or clear the current search and filters</string>
+    <string name="clear_filters">Clear search &amp; filters</string>
+    <string name="export_confirm_fmt">Exporting %1$d item(s) from the current filter (includes notification text)</string>
+
+    <!-- Extra: inline app tag / calendar permission note / diagnostic action names -->
+    <string name="app_tag_fmt">· %1$s</string>
+    <string name="perm_calendar_desc">Only needed for calendar-linked rules</string>
+    <string name="log_action_pass">Passed</string>
+    <string name="log_action_mute">Muted</string>
+    <string name="log_action_nap">Napping</string>
 </resources>

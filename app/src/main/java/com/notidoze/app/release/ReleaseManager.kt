@@ -422,6 +422,15 @@ object ReleaseManager {
         )
     }
 
+    /** 队列被就地改动（如撤销清除）后只需重排闹钟并刷新外部展示 */
+    suspend fun reschedule(context: Context) = withContext(Dispatchers.IO) {
+        releaseMutex.withLock {
+            scheduleNext(context)
+            WidgetUpdater.update(context)
+            PlaceholderNotifier.update(context)
+        }
+    }
+
     /** 按剩余队列里最早的 releaseAt 排下一次闹钟；队列为空则取消 */
     suspend fun scheduleNext(context: Context) = withContext(Dispatchers.IO) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return@withContext

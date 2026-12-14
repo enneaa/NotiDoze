@@ -67,7 +67,11 @@ class NotiDozeTileService : TileService() {
         val paused = settings.sessionMode == SESSION_PAUSE &&
             settings.sessionUntil > System.currentTimeMillis()
         tile.state = if (paused) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = getString(com.notidoze.app.R.string.tile_label)
+        // 磁贴标题直接体现状态：API 26–28 没有 subtitle，也能区分「打盹中 / 已暂停」
+        tile.label = getString(
+            if (paused) com.notidoze.app.R.string.tile_label_paused
+            else com.notidoze.app.R.string.tile_label_napping
+        )
         // Tile.setSubtitle 是 API 29 才有的方法，minSdk 26 必须守卫
         if (Build.VERSION.SDK_INT >= 29) {
             tile.subtitle = if (paused) {

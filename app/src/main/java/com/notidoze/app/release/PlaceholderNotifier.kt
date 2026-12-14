@@ -46,7 +46,7 @@ object PlaceholderNotifier {
             next == null -> context.getString(R.string.placeholder_tap_view)
             else -> context.getString(
                 R.string.next_wake_fmt,
-                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(next)),
+                com.notidoze.app.util.TimeFmt.clock(context, next),
             )
         }
         val openApp = PendingIntent.getActivity(

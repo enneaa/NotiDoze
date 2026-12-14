@@ -419,4 +419,72 @@
     <string name="export_privacy_text">CSV 为明文文件，包含通知标题与正文，请妥善保管，分享前确认内容。</string>
     <string name="export_done">已导出</string>
     <string name="export_failed">导出失败，请重试</string>
+
+    <!-- 首页权限清单与模式切换 -->
+    <string name="perm_progress_fmt">已完成 %1$d/%2$d</string>
+    <string name="perm_optional_label">可选</string>
+    <string name="perm_required_label">必需</string>
+    <string name="perm_background">后台运行与自启动</string>
+    <string name="perm_summary_fmt">还需完成 %1$d 项</string>
+    <string name="perm_expand">展开</string>
+    <string name="perm_collapse">收起</string>
+    <string name="perm_vendor_unknown">未设置</string>
+    <string name="perm_optional_note">可选优化：未开启也能正常拦截与叫醒</string>
+    <string name="pause_confirm_title">暂停会立即叫醒</string>
+    <string name="pause_confirm_text_fmt">队列中有 %1$d 条打盹中的通知，暂停后会立即叫醒它们，之后的新通知直接放行。</string>
+    <string name="pause_and_wake">暂停并叫醒</string>
+    <string name="snackbar_paused_fmt">已暂停至 %1$s</string>
+    <string name="snackbar_end_pause">结束暂停</string>
+    <string name="snackbar_master_auto_on">已自动开启通知打盹</string>
+    <string name="cleared_count_fmt">已清除 %1$d 条</string>
+    <string name="undo">撤销</string>
+
+    <!-- 历史记录 -->
+    <string name="history_today">今天</string>
+    <string name="history_yesterday">昨天</string>
+    <string name="history_date_pattern">M月d日</string>
+    <string name="date_time_fmt">%1$s %2$s</string>
+
+    <!-- 规则编辑器 -->
+    <string name="rule_cat_any">不限</string>
+    <string name="calendar_perm_warning">未授予日历权限，日历联动规则无法保存</string>
+    <string name="perm_go_grant">去授权</string>
+    <string name="burst_window_label">统计窗口</string>
+    <string name="burst_count_label">触发条数</string>
+    <string name="empty_rule_confirm_title">保存这条规则？</string>
+    <string name="empty_rule_confirm_text">未设置任何条件，保存后将对全部应用生效。</string>
+    <string name="empty_rule_confirm_action">仍然保存</string>
+    <string name="rule_position_fmt">第 %1$d 条规则</string>
+
+    <!-- 小部件与磁贴 -->
+    <string name="widget_mode_paused_fmt">已暂停至 %1$s</string>
+    <string name="widget_mode_focus_fmt">专注至 %1$s</string>
+    <string name="tile_label_napping">打盹中</string>
+    <string name="tile_label_paused">已暂停</string>
+
+    <!-- 诊断与全局可用性 -->
+    <string name="diag_copy">复制诊断信息</string>
+    <string name="diag_copied">已复制到剪贴板</string>
+    <string name="diag_copy_failed">复制失败</string>
+    <string name="diag_selftest_ok_fmt">链路正常（%1$s）</string>
+    <string name="diag_selftest_fail">自检未触发</string>
+    <string name="diag_selftest_wait">自检中，请稍候…</string>
+    <string name="secs_fmt">%1$s 秒</string>
+    <string name="dot_fmt">%1$s · %2$s</string>
+    <string name="count_overflow">99+</string>
+
+    <!-- 历史：多选上下文栏 / 按天分组 / 空态 / 导出确认 -->
+    <string name="deselect_all">取消全选</string>
+    <string name="row_long_press_select">选择</string>
+    <string name="no_match_title">没有匹配的记录</string>
+    <string name="no_match_desc">换个关键词试试，或清除当前的搜索与筛选</string>
+    <string name="clear_filters">清除搜索与筛选</string>
+    <string name="export_confirm_fmt">将导出当前筛选的 %1$d 条（含通知正文）</string>
+
+    <!-- 补充：行内应用标签 / 日历权限说明 / 诊断动作名 -->
+    <string name="app_tag_fmt">· %1$s</string>
+    <string name="perm_calendar_desc">仅日历联动规则需要</string>
+    <string name="log_action_pass">放行</string>
+    <string name="log_action_mute">静音</string>
+    <string name="log_action_nap">打盹</string>
 </resources>
