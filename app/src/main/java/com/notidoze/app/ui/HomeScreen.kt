@@ -181,7 +181,9 @@ fun HomeScreen(
             confirmButton = {
                 TextButton(onClick = {
                     clearConfirm = false
-                    scope.launch { dao.markCancelledByIds(pending.map { it.id }) }
+                    // 走统一的丢弃链路：同时重排闹钟、刷新小部件与占位通知，
+                    // 避免清空后仍残留“已暂存 N 条”的占位提示和空闹钟
+                    scope.launch { ReleaseManager.dismissNow(context, pending.map { it.id }) }
                 }) { Text(stringResource(R.string.clear_napping)) }
             },
             dismissButton = {

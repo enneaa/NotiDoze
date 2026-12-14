@@ -20,6 +20,8 @@ import com.notidoze.app.util.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -42,6 +44,12 @@ object ReleaseManager {
     private const val ALARM_REQUEST_CODE = 1001
     private const val SELFTEST_REQUEST_CODE = 9901
     private const val SUMMARY_NOTIFY_ID = Int.MAX_VALUE - 1
+
+    /**
+     * 串行化「读队列 → 代发 → 标记状态」，
+     * 避免闹钟触发、监听重连与新通知兜底补偿并发执行时同一条通知被叫醒两次。
+     */
+    private val releaseMutex = Mutex()
 
     // ── 诊断数据（进程内存）：闹钟链路是否正常工作的观测面 ──
     @Volatile var lastAlarmSetAt: Long = 0L
@@ -108,82 +116,92 @@ object ReleaseManager {
      * 不做清理与全量维护，避免拖慢本条通知的拦截。
      */
     suspend fun wakeOverdue(context: Context) = withContext(Dispatchers.IO) {
-        val container = (context.applicationContext as NotiDozeApp).container
-        val dao = container.database.digestDao()
-        val now = System.currentTimeMillis()
-        val dueList = dao.due(now)
-        if (dueList.isEmpty()) return@withContext
-        release(context, dueList, now)
-        scheduleNext(context)
-        WidgetUpdater.update(context)
-        PlaceholderNotifier.update(context)
+        releaseMutex.withLock {
+            val container = (context.applicationContext as NotiDozeApp).container
+            val dao = container.database.digestDao()
+            val now = System.currentTimeMillis()
+            val dueList = dao.due(now)
+            if (dueList.isEmpty()) return@withContext
+            release(context, dueList, now)
+            scheduleNext(context)
+            WidgetUpdater.update(context)
+            PlaceholderNotifier.update(context)
+        }
     }
 
     /** 叫醒所有到期通知，并按保留天数清理历史、重新调度 */
     suspend fun onTrigger(context: Context) = withContext(Dispatchers.IO) {
-        val container = (context.applicationContext as NotiDozeApp).container
-        val dao = container.database.digestDao()
-        val now = System.currentTimeMillis()
-        val dueList = dao.due(now)
-        if (dueList.isNotEmpty()) release(context, dueList, now)
-        val keepDays = container.settings.current().keepHistoryDays
-        if (keepDays > 0) {
-            dao.purgeOlderThan(now - keepDays * 24L * 60 * 60 * 1000)
+        releaseMutex.withLock {
+            val container = (context.applicationContext as NotiDozeApp).container
+            val dao = container.database.digestDao()
+            val now = System.currentTimeMillis()
+            val dueList = dao.due(now)
+            if (dueList.isNotEmpty()) release(context, dueList, now)
+            val keepDays = container.settings.current().keepHistoryDays
+            if (keepDays > 0) {
+                dao.purgeOlderThan(now - keepDays * 24L * 60 * 60 * 1000)
+            }
+            scheduleNext(context)
+            WidgetUpdater.update(context)
+            PlaceholderNotifier.update(context)
         }
-        scheduleNext(context)
-        WidgetUpdater.update(context)
-        PlaceholderNotifier.update(context)
     }
 
     /** 立即叫醒指定通知（手动触发，无视网格） */
     suspend fun releaseNow(context: Context, ids: List<Long>) = withContext(Dispatchers.IO) {
-        if (ids.isEmpty()) return@withContext
-        val container = (context.applicationContext as NotiDozeApp).container
-        val dao = container.database.digestDao()
-        val items = dao.byIds(ids)
-        if (items.isNotEmpty()) release(context, items, System.currentTimeMillis())
-        scheduleNext(context)
-        WidgetUpdater.update(context)
-        PlaceholderNotifier.update(context)
-    }
-
-    /** 丢弃：撤掉代发的通知并标记为已撤回（叫醒通知上的「忽略」/历史详情） */
-    suspend fun dismissNow(context: Context, ids: List<Long>) = withContext(Dispatchers.IO) {
-        if (ids.isEmpty()) return@withContext
-        val container = (context.applicationContext as NotiDozeApp).container
-        val dao = container.database.digestDao()
-        val items = dao.byIds(ids)
-        items.forEach { n ->
-            try {
-                NotificationManagerCompat.from(context).cancel(n.id.toInt())
-            } catch (_: Exception) {
-            }
-        }
-        dao.markCancelledByIds(ids)
-        cancelGroupSummary(context)
-        scheduleNext(context)
-        WidgetUpdater.update(context)
-        PlaceholderNotifier.update(context)
-    }
-
-    /** 再打盹一会儿：重新入队；已叫醒的先撤掉我们代发的那条 */
-    suspend fun snooze(context: Context, ids: List<Long>, releaseAt: Long) =
-        withContext(Dispatchers.IO) {
+        releaseMutex.withLock {
             if (ids.isEmpty()) return@withContext
             val container = (context.applicationContext as NotiDozeApp).container
             val dao = container.database.digestDao()
             val items = dao.byIds(ids)
-            items.filter { it.status == STATUS_RELEASED }.forEach { n ->
+            if (items.isNotEmpty()) release(context, items, System.currentTimeMillis())
+            scheduleNext(context)
+            WidgetUpdater.update(context)
+            PlaceholderNotifier.update(context)
+        }
+    }
+
+    /** 丢弃：撤掉代发的通知并标记为已撤回（叫醒通知上的「忽略」/历史详情） */
+    suspend fun dismissNow(context: Context, ids: List<Long>) = withContext(Dispatchers.IO) {
+        releaseMutex.withLock {
+            if (ids.isEmpty()) return@withContext
+            val container = (context.applicationContext as NotiDozeApp).container
+            val dao = container.database.digestDao()
+            val items = dao.byIds(ids)
+            items.forEach { n ->
                 try {
                     NotificationManagerCompat.from(context).cancel(n.id.toInt())
                 } catch (_: Exception) {
                 }
             }
-            dao.snooze(ids, releaseAt)
+            dao.markCancelledByIds(ids)
             cancelGroupSummary(context)
             scheduleNext(context)
             WidgetUpdater.update(context)
             PlaceholderNotifier.update(context)
+        }
+    }
+
+    /** 再打盹一会儿：重新入队；已叫醒的先撤掉我们代发的那条 */
+    suspend fun snooze(context: Context, ids: List<Long>, releaseAt: Long) =
+        withContext(Dispatchers.IO) {
+            releaseMutex.withLock {
+                if (ids.isEmpty()) return@withContext
+                val container = (context.applicationContext as NotiDozeApp).container
+                val dao = container.database.digestDao()
+                val items = dao.byIds(ids)
+                items.filter { it.status == STATUS_RELEASED }.forEach { n ->
+                    try {
+                        NotificationManagerCompat.from(context).cancel(n.id.toInt())
+                    } catch (_: Exception) {
+                    }
+                }
+                dao.snooze(ids, releaseAt)
+                cancelGroupSummary(context)
+                scheduleNext(context)
+                WidgetUpdater.update(context)
+                PlaceholderNotifier.update(context)
+            }
         }
 
     /** 用户通过快捷按钮/历史操作逐条处理通知后，撤掉可能残留的分组摘要 */
@@ -212,6 +230,10 @@ object ReleaseManager {
                 postIndividually(context, nm, items)
             }
         } catch (_: SecurityException) {
+            // 发送被系统拒绝（权限被运行时撤销等）：同样标记已叫醒，
+            // 否则队尾会一直停在过期状态，闹钟被反复设为“立即触发”形成死循环
+            container.database.digestDao().markReleased(items.map { it.id }, now)
+            container.intentCache.removeKeys(items.map { it.key })
             return
         }
         container.database.digestDao().markReleased(items.map { it.id }, now)
@@ -374,7 +396,12 @@ class ReleaseAlarmReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        when (intent.action) {
+            // 开机与覆盖安装都会清掉已排的闹钟，统一在这里恢复
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED -> Unit
+            else -> return
+        }
         val result = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
