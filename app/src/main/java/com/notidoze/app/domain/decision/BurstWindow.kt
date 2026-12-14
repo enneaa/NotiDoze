@@ -1,4 +1,4 @@
-package com.notidoze.app.rules
+package com.notidoze.app.domain.decision
 
 /**
  * 防轰炸的锚点计算（纯函数，便于单测）。

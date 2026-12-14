@@ -94,11 +94,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.notidoze.app.NotiDozeApp
 import com.notidoze.app.R
 import com.notidoze.app.data.AppSettings
-import com.notidoze.app.data.AppSummary
-import com.notidoze.app.data.NotificationEntity
 import com.notidoze.app.data.SESSION_FOCUS
 import com.notidoze.app.data.SESSION_NONE
 import com.notidoze.app.data.SESSION_PAUSE
+import com.notidoze.app.domain.model.AppSummary
+import com.notidoze.app.domain.model.NotificationRecord
 import com.notidoze.app.release.ReleaseManager
 import com.notidoze.app.util.AppUtils
 import com.notidoze.app.util.TimeFmt
@@ -125,11 +125,11 @@ fun HomeScreen(
     val context = LocalContext.current
     val container = (context.applicationContext as NotiDozeApp).container
     val scope = rememberCoroutineScope()
-    val dao = container.database.digestDao()
+    val notifications = container.notifications
 
     val settings by container.settings.settings.collectAsState(initial = AppSettings())
-    val pending by dao.pendingFlow().collectAsState(initial = emptyList())
-    val apps by dao.appSummariesFlow().collectAsState(initial = emptyList())
+    val pending by notifications.observePending().collectAsState(initial = emptyList())
+    val apps by notifications.observeAppSummaries().collectAsState(initial = emptyList())
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -148,25 +148,11 @@ fun HomeScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val listenerGranted = remember(resumeTick) {
-        Settings.Secure.getString(
-            context.contentResolver, "enabled_notification_listeners"
-        )?.contains(context.packageName) == true
-    }
-    val postGranted = remember(resumeTick) {
-        Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
-            context, Manifest.permission.POST_NOTIFICATIONS
-        ) == PackageManager.PERMISSION_GRANTED
-    }
-    val exactGranted = remember(resumeTick) {
-        Build.VERSION.SDK_INT < 31 ||
-            context.getSystemService(android.app.AlarmManager::class.java)
-                ?.canScheduleExactAlarms() != false
-    }
-    val batteryGranted = remember(resumeTick) {
-        context.getSystemService(android.os.PowerManager::class.java)
-            ?.isIgnoringBatteryOptimizations(context.packageName) == true
-    }
+    val permissions = remember(resumeTick) { container.permissions.snapshot() }
+    val listenerGranted = permissions.listener
+    val postGranted = permissions.notificationPost
+    val exactGranted = permissions.exactAlarm
+    val batteryGranted = permissions.batteryUnrestricted
     // 厂商自启动：识别不出机型时不显示，用户点「不再提示」后长期隐藏
     val vendorName = AppUtils.vendorNameRes()?.let { stringResource(it) }
     val showVendorHint = vendorName != null && !batteryGranted && !settings.batteryHintDismissed
@@ -208,13 +194,13 @@ fun HomeScreen(
                         TimeFmt.clock(context, realUntil),
                     ),
                     context.getString(R.string.snackbar_end_pause),
-                ) { container.settings.clearSession() }
+                ) { ReleaseManager.applySession(context, SESSION_NONE, 0L) }
             }
         }
     }
 
     /** 清除（丢弃）后可撤销：把记录按原叫醒时间放回打盹队列 */
-    fun clearWithUndo(items: List<NotificationEntity>) {
+    fun clearWithUndo(items: List<NotificationRecord>) {
         if (items.isEmpty()) return
         scope.launch {
             ReleaseManager.dismissNow(context, items.map { it.id })
@@ -222,13 +208,13 @@ fun HomeScreen(
                 context.getString(R.string.cleared_count_fmt, items.size),
                 context.getString(R.string.undo),
             ) {
-                items.forEach { dao.snooze(listOf(it.id), it.releaseAt) }
+                items.forEach { notifications.snooze(listOf(it.id), it.releaseAt) }
                 ReleaseManager.reschedule(context)
             }
         }
     }
 
-    var detail by remember { mutableStateOf<NotificationEntity?>(null) }
+    var detail by remember { mutableStateOf<NotificationRecord?>(null) }
     var clearConfirm by remember { mutableStateOf(false) }
     var inboxMenu by remember { mutableStateOf(false) }
     var pauseConfirmUntil by remember { mutableStateOf<Long?>(null) }
@@ -306,6 +292,13 @@ fun HomeScreen(
                     reasonLabel(n.reason)?.let { r ->
                         Text(
                             stringResource(R.string.reason_line_fmt, r),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (n.matchedRuleId > 0) {
+                        Text(
+                            stringResource(R.string.detail_matched_rule_fmt, n.matchedRuleId),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -431,10 +424,7 @@ fun HomeScreen(
             fmtClock = fmtClock,
             onDurationChange = { durationMin = it },
             onMasterChange = { on ->
-                scope.launch {
-                    container.settings.setMasterEnabled(on)
-                    if (!on) ReleaseManager.releaseNow(context, pending.map { it.id })
-                }
+                scope.launch { ReleaseManager.setMaster(context, on) }
             },
             onModeClick = { value ->
                 if (value == activeMode) return@ModeCard
@@ -449,7 +439,7 @@ fun HomeScreen(
                     else -> applyMode(MODE_NAP, 0L)
                 }
             },
-            onEndSession = { scope.launch { container.settings.clearSession() } },
+            onEndSession = { scope.launch { ReleaseManager.applySession(context, SESSION_NONE, 0L) } },
             onResume = { m ->
                 durationMin = m
                 applyMode(
@@ -1050,7 +1040,7 @@ private fun ModeChips(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NappingRow(
-    item: NotificationEntity,
+    item: NotificationRecord,
     onOpen: () -> Unit,
     onRelease: () -> Unit,
     onDiscard: () -> Unit,

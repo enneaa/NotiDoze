@@ -41,6 +41,7 @@ interface DigestDao {
                     originSilent = n.originSilent,
                     burst = n.burst,
                     reason = n.reason,
+                    matchedRuleId = n.matchedRuleId,
                 )
             )
             return existing.id
@@ -63,11 +64,19 @@ interface DigestDao {
     @Query("SELECT MIN(releaseAt) FROM notifications WHERE status = 0")
     suspend fun nextReleaseAt(): Long?
 
+    @Query("SELECT id FROM notifications WHERE status = 0")
+    suspend fun pendingIds(): List<Long>
+
+    /** 会话重锚：专注延长时把按旧截止时间排队项改到新截止时间 */
+    @Query("UPDATE notifications SET releaseAt = :toReleaseAt WHERE status = 0 AND releaseAt = :fromReleaseAt")
+    suspend fun reanchorQueue(fromReleaseAt: Long, toReleaseAt: Long)
+
     /** 再打盹：重新入队（可用于延长打盹，也可把已叫醒的重新拉回打盹） */
     @Query("UPDATE notifications SET status = 0, releaseAt = :releaseAt WHERE id IN (:ids)")
     suspend fun snooze(ids: List<Long>, releaseAt: Long)
 
-    @Query("UPDATE notifications SET status = 2, releasedAt = :at WHERE id IN (:ids)")
+    /** 幂等：只把仍在打盹的记录标记为已叫醒，重复触发不会二次覆盖 */
+    @Query("UPDATE notifications SET status = 2, releasedAt = :at WHERE id IN (:ids) AND status = 0")
     suspend fun markReleased(ids: List<Long>, at: Long)
 
     /** 原应用撤回：仅把还在打盹的记录标记为已撤回 */
@@ -88,7 +97,7 @@ interface DigestDao {
 
     /** 消息列表：打盹中 / 已放行 / 已叫醒合并，按到达时间倒序 */
     @Query(
-        "SELECT * FROM notifications WHERE status IN (0, 1, 2) " +
+        "SELECT * FROM notifications WHERE status IN (0, 1, 2, 3) " +
             "ORDER BY postedAt DESC LIMIT 1000"
     )
     fun recentFlow(): Flow<List<NotificationEntity>>
@@ -128,7 +137,7 @@ interface DigestDao {
             "SUM(CASE WHEN status = 0 THEN 1 ELSE 0 END) AS napping " +
             "FROM notifications GROUP BY packageName ORDER BY lastAt DESC"
     )
-    fun appSummariesFlow(): Flow<List<AppSummary>>
+    fun appSummariesFlow(): Flow<List<AppSummaryRow>>
 
     /** 某应用下的全部消息 */
     @Query("SELECT * FROM notifications WHERE packageName = :pkg ORDER BY postedAt DESC LIMIT 500")
@@ -143,8 +152,8 @@ interface DigestDao {
     suspend fun purgeOlderThan(before: Long)
 }
 
-/** 消息页应用聚合行 */
-data class AppSummary(
+/** 消息页应用聚合行（Room 投影） */
+data class AppSummaryRow(
     val packageName: String,
     val appName: String,
     val total: Int,

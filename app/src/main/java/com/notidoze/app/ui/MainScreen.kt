@@ -23,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.notidoze.app.R
-import com.notidoze.app.data.AppSummary
+import com.notidoze.app.domain.model.AppSummary
 import kotlinx.coroutines.launch
 
 /**

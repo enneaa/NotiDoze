@@ -51,7 +51,7 @@ import com.notidoze.app.R
 import com.notidoze.app.data.ACTION_MUTE
 import com.notidoze.app.data.ACTION_NAP
 import com.notidoze.app.data.ACTION_PASS
-import com.notidoze.app.release.ReleaseManager
+import com.notidoze.app.NotiDozeApp
 import com.notidoze.app.util.DecisionLog
 import com.notidoze.app.util.TimeFmt
 import kotlinx.coroutines.delay
@@ -63,6 +63,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun DiagDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val container = (context.applicationContext as NotiDozeApp).container
     val clipboard = LocalClipboardManager.current
 
     // 1s 刷新一次，观察闹钟自检结果
@@ -74,20 +75,11 @@ fun DiagDialog(onDismiss: () -> Unit) {
         }
     }
 
-    val listenerGranted = remember(tick) { isListenerEnabled(context) }
-    val postGranted = remember(tick) {
-        Build.VERSION.SDK_INT < 33 ||
-            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-    }
-    val canExact = remember(tick) {
-        val am = context.getSystemService(AlarmManager::class.java)
-        Build.VERSION.SDK_INT < 31 || am?.canScheduleExactAlarms() == true
-    }
-    val batteryOk = remember(tick) {
-        val pm = context.getSystemService(PowerManager::class.java)
-        pm?.isIgnoringBatteryOptimizations(context.packageName) == true
-    }
+    val permissions = remember(tick) { container.permissions.snapshot() }
+    val listenerGranted = permissions.listener
+    val postGranted = permissions.notificationPost
+    val canExact = permissions.exactAlarm
+    val batteryOk = permissions.batteryUnrestricted
     val logs = remember(tick) { DecisionLog.snapshot() }
 
     // 自检：点击后 3 秒内没有触发即判定异常，有触发则给出耗时结论
@@ -95,7 +87,7 @@ fun DiagDialog(onDismiss: () -> Unit) {
     var selfTestSecs by remember { mutableStateOf<Double?>(null) }
     LaunchedEffect(tick, selfTestAt) {
         if (selfTestAt == 0L) return@LaunchedEffect
-        val triggeredAt = ReleaseManager.lastAlarmTriggerAt
+        val triggeredAt = container.alarms.lastTriggerAt
         when {
             triggeredAt > selfTestAt -> selfTestSecs = (triggeredAt - selfTestAt) / 1000.0
             System.currentTimeMillis() - selfTestAt > 3000 ->
@@ -118,9 +110,9 @@ fun DiagDialog(onDismiss: () -> Unit) {
         stringResource(R.string.diag_battery) to batteryOk,
     )
 
-    val lastSet = ReleaseManager.lastAlarmSetAt
-    val lastTarget = ReleaseManager.lastAlarmTargetAt
-    val lastTrigger = ReleaseManager.lastAlarmTriggerAt
+    val lastSet = container.alarms.lastSetAt
+    val lastTarget = container.alarms.lastTargetAt
+    val lastTrigger = container.alarms.lastTriggerAt
     val alarmLine = if (lastSet == 0L) {
         stringResource(R.string.diag_alarm_never)
     } else {
@@ -182,7 +174,7 @@ fun DiagDialog(onDismiss: () -> Unit) {
                 OutlinedButton(onClick = {
                     selfTestSecs = null
                     selfTestAt = System.currentTimeMillis()
-                    ReleaseManager.selfTestAlarm(context)
+                    container.alarms.selfTest()
                 }) {
                     Text(stringResource(R.string.diag_selftest))
                 }
@@ -311,15 +303,5 @@ private fun DiagRow(label: String, ok: Boolean) {
             color = if (ok) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-private fun isListenerEnabled(context: Context): Boolean {
-    val flat = SysSettings.Secure.getString(
-        context.contentResolver,
-        "enabled_notification_listeners",
-    ) ?: return false
-    return flat.split(":").any {
-        it.contains(context.packageName)
     }
 }

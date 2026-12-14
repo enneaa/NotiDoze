@@ -1,6 +1,6 @@
 package com.notidoze.app
 
-import com.notidoze.app.rules.BurstWindow
+import com.notidoze.app.domain.decision.BurstWindow
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

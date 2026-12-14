@@ -91,7 +91,6 @@ import com.notidoze.app.data.ACTION_MUTE
 import com.notidoze.app.data.ACTION_NAP
 import com.notidoze.app.data.ACTION_PASS
 import com.notidoze.app.data.AppSettings
-import com.notidoze.app.data.RuleEntity
 import com.notidoze.app.data.SYSCOND_BURST
 import com.notidoze.app.data.SYSCOND_CALENDAR
 import com.notidoze.app.data.SYSCOND_DND
@@ -102,7 +101,7 @@ import com.notidoze.app.data.SYSCOND_SCREEN_ON
 import com.notidoze.app.data.WINDOW_ALL_DAY
 import com.notidoze.app.data.WINDOW_CUSTOM
 import com.notidoze.app.data.WINDOW_INVERSE
-import com.notidoze.app.util.CalendarChecker
+import com.notidoze.app.domain.model.RuleDraft
 import com.notidoze.app.util.TimeFmt
 import kotlinx.coroutines.launch
 
@@ -113,23 +112,21 @@ fun RulesSection() {
     val context = LocalContext.current
     val container = (context.applicationContext as NotiDozeApp).container
     val scope = rememberCoroutineScope()
-    val ruleDao = container.database.ruleDao()
+    val ruleRepository = container.rules
 
-    val rules by ruleDao.allFlow().collectAsState(initial = emptyList())
+    val rules by ruleRepository.observeDrafts().collectAsState(initial = emptyList())
     val settings by container.settings.settings.collectAsState(initial = AppSettings())
 
-    // 规则写入后立即失效 RuleEngine 缓存（否则最多 2s 仍按旧规则判定）
-    val saveRule: suspend (RuleEntity) -> Unit = { rule ->
-        ruleDao.put(rule)
-        container.ruleEngine.invalidateCache()
+    // 规则保存后由仓储立即失效决策缓存（否则最多 2s 仍按旧规则判定）
+    val saveRule: suspend (RuleDraft) -> Unit = { rule ->
+        ruleRepository.save(rule)
     }
     val deleteRule: suspend (Long) -> Unit = { id ->
-        ruleDao.deleteById(id)
-        container.ruleEngine.invalidateCache()
+        ruleRepository.delete(id)
     }
 
-    var editing by remember { mutableStateOf<RuleEntity?>(null) }
-    var deleteTarget by remember { mutableStateOf<RuleEntity?>(null) }
+    var editing by remember { mutableStateOf<RuleDraft?>(null) }
+    var deleteTarget by remember { mutableStateOf<RuleDraft?>(null) }
 
     deleteTarget?.let { target ->
         AlertDialog(
@@ -191,7 +188,7 @@ fun RulesSection() {
                 }
             }
             FilledTonalButton(
-                onClick = { editing = RuleEntity(createdAt = System.currentTimeMillis()) },
+                onClick = { editing = RuleDraft(createdAt = System.currentTimeMillis()) },
                 contentPadding = PaddingValues(horizontal = 14.dp),
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -276,11 +273,11 @@ fun RulesSection() {
 private enum class MoveTarget { TOP, UP, DOWN }
 
 private fun moveRule(
-    rule: RuleEntity,
+    rule: RuleDraft,
     target: MoveTarget,
-    rules: List<RuleEntity>,
+    rules: List<RuleDraft>,
     scope: kotlinx.coroutines.CoroutineScope,
-    save: suspend (RuleEntity) -> Unit,
+    save: suspend (RuleDraft) -> Unit,
 ) {
     val index = rules.indexOfFirst { it.id == rule.id }
     if (index < 0) return
@@ -302,7 +299,7 @@ private fun moveRule(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RuleItem(
-    rule: RuleEntity,
+    rule: RuleDraft,
     position: Int,
     onClick: () -> Unit,
     onToggle: (Boolean) -> Unit,
@@ -469,7 +466,7 @@ private fun systemLabel(cond: Int): String? = when (cond) {
 }
 
 @Composable
-private fun ruleConditionText(rule: RuleEntity): String {
+private fun ruleConditionText(rule: RuleDraft): String {
     val parts = mutableListOf<String>()
     parts += if (rule.packages.isBlank()) stringResource(R.string.scope_all_apps)
     else {
@@ -495,7 +492,13 @@ private fun ruleConditionText(rule: RuleEntity): String {
         rule.windowStartMin != null && rule.windowEndMin != null
     ) {
         val window = "${fmtMin(rule.windowStartMin)}-${fmtMin(rule.windowEndMin)}"
-        parts += if (rule.windowMode == WINDOW_INVERSE)
+        // 放行规则默认时段外生效；拦截类规则默认时段内生效
+        val appliesInside = if (rule.action == ACTION_PASS) {
+            rule.windowMode == WINDOW_INVERSE
+        } else {
+            rule.windowMode != WINDOW_INVERSE
+        }
+        parts += if (appliesInside)
             stringResource(R.string.window_inside_fmt, window)
         else stringResource(R.string.window_outside_fmt, window)
     }
@@ -505,7 +508,7 @@ private fun ruleConditionText(rule: RuleEntity): String {
 }
 
 @Composable
-private fun ruleActionText(rule: RuleEntity): String = when (rule.action) {
+private fun ruleActionText(rule: RuleDraft): String = when (rule.action) {
     ACTION_PASS -> stringResource(R.string.rule_pass)
     ACTION_MUTE -> stringResource(R.string.rule_mute)
     ACTION_DISCARD -> stringResource(R.string.action_discard)
@@ -521,9 +524,9 @@ private fun ruleActionText(rule: RuleEntity): String = when (rule.action) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun RuleEditSheet(
-    initial: RuleEntity,
+    initial: RuleDraft,
     onDismiss: () -> Unit,
-    onSave: (RuleEntity) -> Unit,
+    onSave: (RuleDraft) -> Unit,
     onDelete: () -> Unit,
 ) {
     var action by remember { mutableIntStateOf(initial.action) }
@@ -556,10 +559,11 @@ private fun RuleEditSheet(
         ActivityResultContracts.RequestPermission()
     ) { resumeTick++ }
     // 从系统授权页返回后重新判定，无需重建面板
-    val calendarGranted = remember(resumeTick) { CalendarChecker.hasPermission(context) }
+    val permissions = (context.applicationContext as NotiDozeApp).container.permissions
+    val calendarGranted = remember(resumeTick) { permissions.snapshot().calendar }
     val calendarBlocked = systemCondition == SYSCOND_CALENDAR && !calendarGranted
 
-    fun buildRule(): RuleEntity = initial.copy(
+    fun buildRule(): RuleDraft = initial.copy(
         action = action,
         packages = packages,
         categories = categories,
@@ -839,7 +843,7 @@ private fun RuleEditSheet(
                             onClick = {
                                 systemCondition = value
                                 if (value == SYSCOND_CALENDAR &&
-                                    !CalendarChecker.hasPermission(context)
+                                    !permissions.snapshot().calendar
                                 ) {
                                     calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR)
                                 }
@@ -908,6 +912,8 @@ private fun RuleEditSheet(
             // 时段
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 EditorLabel(stringResource(R.string.window_label))
+                // 时段语义随动作而定：放行=时段外生效（作息），拦截类=时段内生效
+                val passAction = action != ACTION_NAP && action != ACTION_MUTE && action != ACTION_DISCARD
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = windowMode == WINDOW_ALL_DAY,
@@ -917,12 +923,26 @@ private fun RuleEditSheet(
                     FilterChip(
                         selected = windowMode == WINDOW_CUSTOM,
                         onClick = { windowMode = WINDOW_CUSTOM },
-                        label = { Text(stringResource(R.string.window_custom)) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (passAction) R.string.window_custom
+                                    else R.string.window_inverse
+                                )
+                            )
+                        },
                     )
                     FilterChip(
                         selected = windowMode == WINDOW_INVERSE,
                         onClick = { windowMode = WINDOW_INVERSE },
-                        label = { Text(stringResource(R.string.window_inverse)) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (passAction) R.string.window_inverse
+                                    else R.string.window_custom
+                                )
+                            )
+                        },
                     )
                 }
                 if (windowMode != WINDOW_ALL_DAY) {

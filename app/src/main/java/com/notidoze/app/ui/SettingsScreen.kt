@@ -81,29 +81,12 @@ fun SettingsSection() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val listenerGranted = remember(resumeTick) {
-        Settings.Secure.getString(
-            context.contentResolver, "enabled_notification_listeners"
-        )?.contains(context.packageName) == true
-    }
-    val postGranted = remember(resumeTick) {
-        Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
-            context, Manifest.permission.POST_NOTIFICATIONS
-        ) == PackageManager.PERMISSION_GRANTED
-    }
-    val exactGranted = remember(resumeTick) {
-        Build.VERSION.SDK_INT < 31 ||
-            context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() != false
-    }
-    val batteryGranted = remember(resumeTick) {
-        context.getSystemService(PowerManager::class.java)
-            ?.isIgnoringBatteryOptimizations(context.packageName) == true
-    }
-    val calendarGranted = remember(resumeTick) {
-        ContextCompat.checkSelfPermission(
-            context, Manifest.permission.READ_CALENDAR
-        ) == PackageManager.PERMISSION_GRANTED
-    }
+    val permissions = remember(resumeTick) { container.permissions.snapshot() }
+    val listenerGranted = permissions.listener
+    val postGranted = permissions.notificationPost
+    val exactGranted = permissions.exactAlarm
+    val batteryGranted = permissions.batteryUnrestricted
+    val calendarGranted = permissions.calendar
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { resumeTick++ }

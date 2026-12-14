@@ -63,6 +63,9 @@ data class NotificationEntity(
     val burst: Boolean = false,
     /** 决策原因码（Reasons），用于历史详情可解释展示 */
     val reason: String? = null,
+    /** 命中的规则 id；0 表示未命中规则（总闸/会话/兜底） */
+    @ColumnInfo(defaultValue = "0")
+    val matchedRuleId: Long = 0,
 )
 
 /**

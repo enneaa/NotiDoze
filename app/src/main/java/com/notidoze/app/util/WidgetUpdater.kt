@@ -57,11 +57,10 @@ object WidgetUpdater {
         if (ids.isEmpty()) return@withContext
 
         val container = (context.applicationContext as NotiDozeApp).container
-        val dao = container.database.digestDao()
         val settings = container.settings.current()
         val now = System.currentTimeMillis()
-        val count = dao.pendingCount()
-        val next = dao.nextReleaseAt()
+        val count = container.notifications.pendingCount()
+        val next = container.notifications.nextReleaseAt()
 
         val modeText = when {
             settings.sessionMode == SESSION_PAUSE && settings.sessionUntil > now ->

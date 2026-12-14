@@ -38,8 +38,8 @@ class NotiDozeWidgetProvider : AppWidgetProvider() {
         val result = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val dao = (context.applicationContext as NotiDozeApp).container.database.digestDao()
-                val ids = dao.pendingFlow().first().map { it.id }
+                val container = (context.applicationContext as NotiDozeApp).container
+                val ids = container.notifications.observePending().first().map { it.id }
                 ReleaseManager.releaseNow(context, ids)
                 WidgetUpdater.update(context)
             } finally {

@@ -76,10 +76,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.notidoze.app.NotiDozeApp
 import com.notidoze.app.R
-import com.notidoze.app.data.NotificationEntity
-import com.notidoze.app.data.STATUS_NAPPING
-import com.notidoze.app.data.STATUS_PASSED
-import com.notidoze.app.data.STATUS_RELEASED
+import com.notidoze.app.domain.model.NotificationRecord
+import com.notidoze.app.domain.model.Reason
+import com.notidoze.app.domain.model.RecordStatus
 import com.notidoze.app.release.ReleaseManager
 import com.notidoze.app.util.AppUtils
 import com.notidoze.app.util.CsvExporter
@@ -110,7 +109,7 @@ private const val HISTORY_TAB_RELEASED = 3
 fun HistoryView(onBack: () -> Unit) {
     val context = LocalContext.current
     val container = (context.applicationContext as NotiDozeApp).container
-    val dao = container.database.digestDao()
+    val notifications = container.notifications
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
@@ -118,10 +117,10 @@ fun HistoryView(onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var selectionMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
-    var detail by remember { mutableStateOf<NotificationEntity?>(null) }
+    var detail by remember { mutableStateOf<NotificationRecord?>(null) }
     var clearConfirm by remember { mutableStateOf(false) }
     var exportConfirm by remember { mutableStateOf(false) }
-    var pendingExport by remember { mutableStateOf<List<NotificationEntity>>(emptyList()) }
+    var pendingExport by remember { mutableStateOf<List<NotificationRecord>>(emptyList()) }
 
     fun exitSelection() {
         selectionMode = false
@@ -146,12 +145,12 @@ fun HistoryView(onBack: () -> Unit) {
         if (selectionMode) exitSelection() else onBack()
     }
 
-    val sourceFlow: Flow<List<NotificationEntity>> = remember(tab) {
+    val sourceFlow: Flow<List<NotificationRecord>> = remember(tab) {
         when (tab) {
-            HISTORY_TAB_NAPPING -> dao.pendingFlow()
-            HISTORY_TAB_PASSED -> dao.passedFlow()
-            HISTORY_TAB_RELEASED -> dao.releasedFlow()
-            else -> dao.recentFlow()
+            HISTORY_TAB_NAPPING -> notifications.observePending()
+            HISTORY_TAB_PASSED -> notifications.observePassed()
+            HISTORY_TAB_RELEASED -> notifications.observeReleased()
+            else -> notifications.observeRecent()
         }
     }
     val source by sourceFlow.collectAsState(initial = emptyList())
@@ -166,14 +165,14 @@ fun HistoryView(onBack: () -> Unit) {
     // 按到达时间倒序，保证分组内与分组间都是最新在前
     val messages = remember(filtered) {
         filtered.sortedWith(
-            compareByDescending<NotificationEntity> { it.postedAt }.thenByDescending { it.id }
+            compareByDescending<NotificationRecord> { it.postedAt }.thenByDescending { it.id }
         )
     }
     val todayStart = remember { dayStartOf(System.currentTimeMillis()) }
     val dayGroups = remember(messages) { messages.groupBy { dayStartOf(it.postedAt) } }
     val selectedItems = messages.filter { it.id in selected }
-    val canWake = selectedItems.any { it.status == STATUS_NAPPING }
-    val canDelete = selectedItems.any { it.status != STATUS_NAPPING }
+    val canWake = selectedItems.any { it.status == RecordStatus.NAPPING }
+    val canDelete = selectedItems.any { it.status != RecordStatus.NAPPING }
     val allSelected = messages.isNotEmpty() && messages.all { it.id in selected }
 
     // SAF 导出：取消时不写文件，因此不会产生空文件
@@ -210,8 +209,8 @@ fun HistoryView(onBack: () -> Unit) {
                     clearConfirm = false
                     scope.launch {
                         // 只清已放行 / 已叫醒，打盹中的记录必须保留
-                        dao.deleteByStatus(STATUS_PASSED)
-                        dao.deleteByStatus(STATUS_RELEASED)
+                        notifications.deleteByStatus(RecordStatus.PASSED)
+                        notifications.deleteByStatus(RecordStatus.RELEASED)
                         exitSelection()
                     }
                 }) { Text(stringResource(R.string.clear_all)) }
@@ -371,7 +370,7 @@ fun HistoryView(onBack: () -> Unit) {
                     TextButton(
                         onClick = {
                             val ids = selectedItems
-                                .filter { it.status == STATUS_NAPPING }
+                                .filter { it.status == RecordStatus.NAPPING }
                                 .map { it.id }
                             exitSelection()
                             if (ids.isNotEmpty()) {
@@ -393,10 +392,10 @@ fun HistoryView(onBack: () -> Unit) {
                         onClick = {
                             // 打盹中的记录走 dismissNow（保持“删除即丢弃”语义），其余直接删库
                             val napping = selectedItems
-                                .filter { it.status == STATUS_NAPPING }
+                                .filter { it.status == RecordStatus.NAPPING }
                                 .map { it.id }
                             val history = selectedItems
-                                .filter { it.status != STATUS_NAPPING }
+                                .filter { it.status != RecordStatus.NAPPING }
                                 .map { it.id }
                             exitSelection()
                             if (napping.isNotEmpty() || history.isNotEmpty()) {
@@ -405,7 +404,7 @@ fun HistoryView(onBack: () -> Unit) {
                                         ReleaseManager.dismissNow(context, napping)
                                     }
                                     if (history.isNotEmpty()) {
-                                        dao.deleteByIds(history)
+                                        notifications.deleteByIds(history)
                                     }
                                 }
                             }
@@ -605,7 +604,7 @@ private fun NoMatchState(onClear: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HistoryRow(
-    item: NotificationEntity,
+    item: NotificationRecord,
     checked: Boolean,
     isToday: Boolean,
     onClick: () -> Unit,
@@ -670,25 +669,26 @@ private fun HistoryRow(
 }
 
 @Composable
-private fun HistoryStatusBadge(item: NotificationEntity) {
+private fun HistoryStatusBadge(item: NotificationRecord) {
     val (label, color, textColor) = when {
-        item.status == STATUS_NAPPING -> Triple(
+        item.status == RecordStatus.NAPPING -> Triple(
             R.string.status_napping,
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.onPrimaryContainer,
         )
-        item.status == STATUS_RELEASED -> Triple(
+        item.status == RecordStatus.RELEASED -> Triple(
             R.string.status_released,
             MaterialTheme.colorScheme.secondaryContainer,
             MaterialTheme.colorScheme.onSecondaryContainer,
         )
-        item.status == STATUS_PASSED -> Triple(
+        item.status == RecordStatus.PASSED -> Triple(
             R.string.status_passed,
             MaterialTheme.colorScheme.surfaceContainerHighest,
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
         else -> Triple(
-            if (item.reason == "discard") R.string.status_discarded else R.string.status_cancelled,
+            if (item.reason == Reason.DISCARD.code) R.string.status_discarded
+            else R.string.status_cancelled,
             MaterialTheme.colorScheme.surfaceContainerHighest,
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -709,14 +709,14 @@ private fun HistoryStatusBadge(item: NotificationEntity) {
 
 @Composable
 private fun HistoryDetailDialog(
-    item: NotificationEntity,
+    item: NotificationRecord,
     onDismiss: () -> Unit,
     onWake: () -> Unit,
     onDiscard: () -> Unit,
     onSnooze: () -> Unit,
 ) {
     val context = LocalContext.current
-    val napping = item.status == STATUS_NAPPING
+    val napping = item.status == RecordStatus.NAPPING
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.detail_title)) },
@@ -759,6 +759,13 @@ private fun HistoryDetailDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (item.matchedRuleId > 0) {
+                    Text(
+                        stringResource(R.string.detail_matched_rule_fmt, item.matchedRuleId),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -775,7 +782,7 @@ private fun HistoryDetailDialog(
         },
         dismissButton = {
             Row {
-                if (item.status == STATUS_RELEASED) {
+                if (item.status == RecordStatus.RELEASED) {
                     TextButton(onClick = { onDismiss(); onSnooze() }) {
                         Text(stringResource(R.string.resnooze))
                     }
@@ -793,18 +800,18 @@ private fun HistoryDetailDialog(
 /** CSV 行：字段与 csv_header 一致（状态/应用/包名/标题/内容/送达/计划叫醒/实际叫醒/静音） */
 private fun buildCsvRows(
     context: android.content.Context,
-    items: List<NotificationEntity>,
+    items: List<NotificationRecord>,
 ): List<List<String>> {
     val header = context.getString(R.string.csv_header).split(",")
         .map { it.trim() }
         .filter { it.isNotEmpty() }
     val statusFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
     fun ts(value: Long): String = if (value > 0) statusFmt.format(Date(value)) else ""
-    fun statusLabel(status: Int): String = context.getString(
+    fun statusLabel(status: RecordStatus): String = context.getString(
         when (status) {
-            STATUS_NAPPING -> R.string.status_napping
-            STATUS_PASSED -> R.string.status_passed
-            STATUS_RELEASED -> R.string.status_released
+            RecordStatus.NAPPING -> R.string.status_napping
+            RecordStatus.PASSED -> R.string.status_passed
+            RecordStatus.RELEASED -> R.string.status_released
             else -> R.string.status_cancelled
         }
     )
