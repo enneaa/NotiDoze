@@ -308,6 +308,7 @@
     <string name="settings_section_about">诊断与关于</string>
     <string name="about_version_fmt">NotiDoze %1$s</string>
     <string name="about_gpl">基于 GPLv3 开源；放行策略参考 ReNotify 项目</string>
+    <string name="about_footer_fmt">NotiDoze %1$s · %2$s</string>
     <string name="settings_section_perms">权限与引导</string>
     <string name="settings_section_display">通知表现</string>
     <string name="settings_section_look">外观</string>
@@ -339,12 +340,15 @@
     <string name="inbox_swipe_hint">右滑叫醒 · 左滑清除</string>
     <string name="master_off_title">已停止</string>
     <string name="master_off_hint">打开总开关后，新通知才会开始打盹</string>
-    <string name="rules_subtitle_fmt">共 %1$d 条 · 首条命中生效，长按可排序</string>
-    <string name="fallback_summary_fmt">未命中任何规则时：打盹 %1$s</string>
+    <string name="rules_subtitle_fmt">共 %1$d 条规则 · 从上到下匹配，首条生效</string>
+    <string name="fallback_footer_fmt">未命中任何规则 · 打盹 %1$s</string>
+    <string name="hours_fmt">%1$d 小时</string>
+    <string name="messages_empty_desc">收到的通知会按应用汇总在这里</string>
+    <string name="fallback_summary_fmt">打盹 %1$s</string>
     <string name="inbox_wake_at">叫醒</string>
 
     <!-- 模式与消息页 -->
-    <string name="master_title">通知打盹</string>
+    <string name="master_title">总开关</string>
     <string name="mode_nap">打盹</string>
     <string name="mode_focus">专注</string>
     <string name="mode_pause">暂停</string>

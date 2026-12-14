@@ -308,6 +308,7 @@
     <string name="settings_section_about">Diagnostics &amp; about</string>
     <string name="about_version_fmt">NotiDoze %1$s</string>
     <string name="about_gpl">GPLv3 open source; pass-through policy references the ReNotify project</string>
+    <string name="about_footer_fmt">NotiDoze %1$s · %2$s</string>
     <string name="settings_section_perms">Permissions &amp; setup</string>
     <string name="settings_section_display">Notification behavior</string>
     <string name="settings_section_look">Appearance</string>
@@ -339,12 +340,15 @@
     <string name="inbox_swipe_hint">Swipe right to wake · left to dismiss</string>
     <string name="master_off_title">Paused</string>
     <string name="master_off_hint">Turn the master switch on to start napping new notifications</string>
-    <string name="rules_subtitle_fmt">%1$d rules · first hit wins, long-press to reorder</string>
-    <string name="fallback_summary_fmt">When no rule matches: nap %1$s</string>
+    <string name="rules_subtitle_fmt">%1$d rules · top-down, first match wins</string>
+    <string name="fallback_footer_fmt">No rule matched · nap %1$s</string>
+    <string name="hours_fmt">%1$d h</string>
+    <string name="messages_empty_desc">Received notifications are grouped here by app</string>
+    <string name="fallback_summary_fmt">Nap %1$s</string>
     <string name="inbox_wake_at">wake</string>
 
     <!-- Modes & messages -->
-    <string name="master_title">NotiDoze</string>
+    <string name="master_title">Master switch</string>
     <string name="mode_nap">Nap</string>
     <string name="mode_focus">Focus</string>
     <string name="mode_pause">Pause</string>

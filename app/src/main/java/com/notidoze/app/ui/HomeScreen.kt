@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -404,7 +406,7 @@ fun HomeScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(Ui.SectionGap),
     ) {
         if (requiredPerms.isNotEmpty() || optionalPerms.isNotEmpty()) {
             PermissionChecklist(
@@ -452,6 +454,7 @@ fun HomeScreen(
         )
 
         // ── 打盹中的消息 ──
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -514,30 +517,11 @@ fun HomeScreen(
         }
 
         if (pending.isEmpty()) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 20.dp, horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.inbox_empty_title),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        stringResource(R.string.inbox_empty_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            EmptyState(
+                icon = Icons.Filled.Notifications,
+                title = stringResource(R.string.inbox_empty_title),
+                description = stringResource(R.string.inbox_empty_desc),
+            )
         } else {
             pending.forEach { item ->
                 key(item.id) {
@@ -551,6 +535,7 @@ fun HomeScreen(
                     )
                 }
             }
+        }
         }
 
         // ── 消息 ──
@@ -777,8 +762,11 @@ private fun ModeCard(
     onResume: (Int) -> Unit,
     onInterval: (Int) -> Unit,
 ) {
-    Card {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Card(shape = Ui.CardShape) {
+        Column(
+            Modifier.padding(start = Ui.CardPadding, end = Ui.CardPadding, top = 12.dp, bottom = Ui.CardPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.master_title),
@@ -800,7 +788,21 @@ private fun ModeCard(
                         selected = activeMode == value,
                         shape = SegmentedButtonDefaults.itemShape(i, modeOptions.size),
                         onClick = { onModeClick(value) },
-                        label = { Text(stringResource(label), maxLines = 1) },
+                        // 去掉默认对勾图标，保证三段等宽、文案居中
+                        icon = {},
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                        label = {
+                            Text(
+                                stringResource(label),
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -814,12 +816,21 @@ private fun ModeCard(
             }
 
             when (activeMode) {
-                MODE_NAP -> ModeChips(
-                    label = stringResource(R.string.nap_interval_label),
-                    values = listOf(15, 30, 60, 120),
-                    selected = settings.defaultIntervalMin,
-                    onSelect = onInterval,
-                )
+                MODE_NAP -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        stringResource(R.string.nap_interval_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    ChoiceChipRow(
+                        options = listOf(15, 30, 60, 120),
+                        selected = settings.defaultIntervalMin,
+                        label = { v ->
+                            if (v >= 120) stringResource(R.string.hours_fmt, v / 60)
+                            else stringResource(R.string.minutes_fmt, v)
+                        },
+                        onSelect = onInterval,
+                    )
+                }
                 else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -839,10 +850,13 @@ private fun ModeCard(
                             Text(stringResource(R.string.mode_end))
                         }
                     }
-                    ModeChips(
-                        label = "",
-                        values = listOf(30, 60, 90, 120),
+                    ChoiceChipRow(
+                        options = listOf(30, 60, 90, 120),
                         selected = durationMin,
+                        label = { v ->
+                            if (v >= 120) stringResource(R.string.hours_fmt, v / 60)
+                            else stringResource(R.string.minutes_fmt, v)
+                        },
                         onSelect = onResume,
                     )
                 }
@@ -865,18 +879,11 @@ private fun MessagesStrip(
             fontWeight = FontWeight.SemiBold,
         )
         if (apps.isEmpty()) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Text(
-                    stringResource(R.string.messages_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp),
-                )
-            }
+            EmptyState(
+                icon = Icons.Filled.Notifications,
+                title = stringResource(R.string.messages_empty),
+                description = stringResource(R.string.messages_empty_desc),
+            )
         } else {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 item(key = "__all__") {
@@ -987,6 +994,7 @@ private fun AdvancedSection() {
         Row(
             Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .clickable { open = !open }
                 .padding(horizontal = 4.dp, vertical = 8.dp),
@@ -1006,33 +1014,6 @@ private fun AdvancedSection() {
         }
         AnimatedVisibility(open) {
             SettingsSection()
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ModeChips(
-    label: String,
-    values: List<Int>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (label.isNotBlank()) {
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            values.forEach { v ->
-                FilterChip(
-                    selected = selected == v,
-                    onClick = { onSelect(v) },
-                    label = { Text(stringResource(R.string.minutes_fmt, v)) },
-                )
-            }
         }
     }
 }

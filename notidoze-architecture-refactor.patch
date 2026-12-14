@@ -4723,10 +4723,18 @@ index 807c3b6..d203401 100644
          tile.updateTile()
      }
 diff --git a/app/src/main/java/com/notidoze/app/ui/Common.kt b/app/src/main/java/com/notidoze/app/ui/Common.kt
-index 4c33afa..cc3f6e1 100644
+index 4c33afa..681e130 100644
 --- a/app/src/main/java/com/notidoze/app/ui/Common.kt
 +++ b/app/src/main/java/com/notidoze/app/ui/Common.kt
-@@ -16,7 +16,11 @@ import androidx.compose.material3.MaterialTheme
+@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.heightIn
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.shape.RoundedCornerShape
+@@ -16,17 +17,23 @@ import androidx.compose.material3.MaterialTheme
  import androidx.compose.material3.Switch
  import androidx.compose.material3.Text
  import androidx.compose.runtime.Composable
@@ -4738,7 +4746,10 @@ index 4c33afa..cc3f6e1 100644
  import androidx.compose.ui.Alignment
  import androidx.compose.ui.Modifier
  import androidx.compose.ui.draw.clip
-@@ -26,7 +30,8 @@ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.graphics.asImageBitmap
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.style.TextOverflow
  import androidx.compose.ui.unit.Dp
  import androidx.compose.ui.unit.dp
  import com.notidoze.app.R
@@ -4748,7 +4759,35 @@ index 4c33afa..cc3f6e1 100644
  import com.notidoze.app.util.AppUtils
  
  /** 开关卡：标题 + 说明 + Switch（inset 用于分组内的次级开关） */
-@@ -87,28 +92,28 @@ internal fun AppIcon(pkg: String, size: Dp, corner: Int = 8) {
+@@ -41,12 +48,24 @@ internal fun SwitchCard(
+     Row(
+         Modifier
+             .fillMaxWidth()
++            .heightIn(min = Ui.RowMinHeight)
+             .padding(horizontal = if (inset) 16.dp else 0.dp),
+         verticalAlignment = Alignment.CenterVertically,
+     ) {
+-        Column(Modifier.weight(1f)) {
+-            Text(title, style = MaterialTheme.typography.titleMedium)
+-            Text(desc, style = MaterialTheme.typography.bodySmall)
++        Column(
++            Modifier
++                .weight(1f)
++                .padding(end = 12.dp),
++        ) {
++            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
++            Text(
++                desc,
++                style = MaterialTheme.typography.bodySmall,
++                color = MaterialTheme.colorScheme.onSurfaceVariant,
++                maxLines = 2,
++                overflow = TextOverflow.Ellipsis,
++                modifier = Modifier.padding(top = 2.dp),
++            )
+         }
+         Switch(checked = checked, onCheckedChange = onCheckedChange)
+     }
+@@ -87,28 +106,28 @@ internal fun AppIcon(pkg: String, size: Dp, corner: Int = 8) {
  
  /** 决策原因 → 可读文案；未知原因返回 null */
  @Composable
@@ -4799,7 +4838,7 @@ index 4c33afa..cc3f6e1 100644
  }
  
  /** 分组小标题 */
-@@ -121,3 +126,21 @@ internal fun SectionHeader(text: String) {
+@@ -121,3 +140,21 @@ internal fun SectionHeader(text: String) {
          modifier = Modifier.padding(start = 4.dp, top = 6.dp),
      )
  }
@@ -4820,6 +4859,287 @@ index 4c33afa..cc3f6e1 100644
 +        }
 +    }
 +    return ordinal
++}
+diff --git a/app/src/main/java/com/notidoze/app/ui/Design.kt b/app/src/main/java/com/notidoze/app/ui/Design.kt
+new file mode 100644
+index 0000000..989ff4e
+--- /dev/null
++++ b/app/src/main/java/com/notidoze/app/ui/Design.kt
+@@ -0,0 +1,275 @@
++package com.notidoze.app.ui
++
++import androidx.compose.foundation.BorderStroke
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.ColumnScope
++import androidx.compose.foundation.layout.ExperimentalLayoutApi
++import androidx.compose.foundation.layout.FlowRow
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.RowScope
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.CheckCircle
++import androidx.compose.material.icons.filled.Warning
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.FilterChipDefaults
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import com.notidoze.app.R
++
++/** 全局视觉 token：卡片 / chip / 按钮圆角、间距与行高统一从这里取 */
++internal object Ui {
++    val CardShape = RoundedCornerShape(16.dp)
++    val ChipShape = RoundedCornerShape(12.dp)
++    val ButtonShape = RoundedCornerShape(16.dp)
++    val SectionGap = 24.dp
++    val CardPadding = 16.dp
++    val ChipMinHeight = 40.dp
++    val RowMinHeight = 64.dp
++}
++
++/**
++ * 统一选择 chip：同一尺寸、圆角与选中态（primaryContainer + 1dp primary 描边）。
++ * 文案不换行；窄屏或大字号由调用方用 [ChoiceChipRow] 换行承载。
++ */
++@Composable
++internal fun ChoiceChip(
++    selected: Boolean,
++    label: String,
++    onClick: () -> Unit,
++    modifier: Modifier = Modifier,
++) {
++    FilterChip(
++        selected = selected,
++        onClick = onClick,
++        label = {
++            Text(
++                label,
++                maxLines = 1,
++                softWrap = false,
++                style = MaterialTheme.typography.labelLarge,
++            )
++        },
++        shape = Ui.ChipShape,
++        colors = FilterChipDefaults.filterChipColors(
++            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
++            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
++            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
++            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
++        ),
++        border = if (selected) {
++            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
++        } else {
++            FilterChipDefaults.filterChipBorder(
++                enabled = true,
++                selected = false,
++                borderColor = MaterialTheme.colorScheme.outlineVariant,
++            )
++        },
++        modifier = modifier.heightIn(min = Ui.ChipMinHeight),
++    )
++}
++
++/** 一行放不下时自动换行的 chip 组（FlowRow，2×N 兜底） */
++@OptIn(ExperimentalLayoutApi::class)
++@Composable
++internal fun ChoiceChipRow(
++    options: List<Int>,
++    selected: Int,
++    label: @Composable (Int) -> String,
++    onSelect: (Int) -> Unit,
++) {
++    FlowRow(
++        Modifier.fillMaxWidth(),
++        horizontalArrangement = Arrangement.spacedBy(8.dp),
++        verticalArrangement = Arrangement.spacedBy(8.dp),
++    ) {
++        options.forEach { value ->
++            ChoiceChip(
++                selected = selected == value,
++                label = label(value),
++                onClick = { onSelect(value) },
++            )
++        }
++    }
++}
++
++/** 空态：图标 + 标题 + 说明，高度 72dp 起步，避免两块空态占满首屏 */
++@Composable
++internal fun EmptyState(
++    icon: ImageVector,
++    title: String,
++    description: String,
++    modifier: Modifier = Modifier,
++) {
++    Row(
++        modifier
++            .fillMaxWidth()
++            .heightIn(min = 72.dp)
++            .clip(Ui.CardShape)
++            .background(MaterialTheme.colorScheme.surfaceContainerLow)
++            .padding(horizontal = 16.dp, vertical = 14.dp),
++        verticalAlignment = Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.spacedBy(12.dp),
++    ) {
++        Icon(
++            icon,
++            contentDescription = null,
++            modifier = Modifier.size(24.dp),
++            tint = MaterialTheme.colorScheme.onSurfaceVariant,
++        )
++        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
++            Text(
++                title,
++                style = MaterialTheme.typography.bodyMedium,
++                color = MaterialTheme.colorScheme.onSurface,
++            )
++            Text(
++                description,
++                style = MaterialTheme.typography.bodySmall,
++                color = MaterialTheme.colorScheme.onSurfaceVariant,
++            )
++        }
++    }
++}
++
++/** 6dp 状态点：用于规则动作 / 权限状态，比纯文字更易扫读 */
++@Composable
++internal fun StatusDot(color: Color, modifier: Modifier = Modifier) {
++    Box(
++        modifier
++            .size(6.dp)
++            .clip(CircleShape)
++            .background(color)
++    )
++}
++
++/**
++ * 统一设置行：标题（可带「可选」标签）+ 说明 + 右侧状态/操作。
++ * [granted] 不为空时展示权限状态图标与「已开启/未开启」，未开启时右侧给出「去开启」。
++ */
++@Composable
++internal fun SettingRow(
++    title: String,
++    description: String? = null,
++    optional: Boolean = false,
++    granted: Boolean? = null,
++    onOpen: (() -> Unit)? = null,
++    onClick: (() -> Unit)? = null,
++    trailing: @Composable (RowScope.() -> Unit)? = null,
++) {
++    val stateColor = when {
++        granted == true -> MaterialTheme.colorScheme.primary
++        granted == false && !optional -> MaterialTheme.colorScheme.error
++        else -> MaterialTheme.colorScheme.onSurfaceVariant
++    }
++    Row(
++        Modifier
++            .fillMaxWidth()
++            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
++            .heightIn(min = Ui.RowMinHeight)
++            .padding(horizontal = 16.dp, vertical = 10.dp),
++        verticalAlignment = Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.spacedBy(12.dp),
++    ) {
++        if (granted != null) {
++            Icon(
++                if (granted) Icons.Filled.CheckCircle else Icons.Filled.Warning,
++                contentDescription = null,
++                modifier = Modifier.size(18.dp),
++                tint = stateColor,
++            )
++        }
++        Column(
++            Modifier.weight(1f),
++            verticalArrangement = Arrangement.spacedBy(2.dp),
++        ) {
++            Row(verticalAlignment = Alignment.CenterVertically) {
++                Text(
++                    title,
++                    style = MaterialTheme.typography.bodyLarge,
++                    maxLines = 2,
++                    overflow = TextOverflow.Ellipsis,
++                    modifier = Modifier.weight(1f, fill = false),
++                )
++                if (optional) {
++                    Text(
++                        stringResource(R.string.perm_optional_label),
++                        style = MaterialTheme.typography.labelSmall,
++                        color = MaterialTheme.colorScheme.onSurfaceVariant,
++                        modifier = Modifier
++                            .padding(start = 6.dp)
++                            .clip(RoundedCornerShape(6.dp))
++                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
++                            .padding(horizontal = 6.dp, vertical = 1.dp),
++                    )
++                }
++            }
++            if (granted != null) {
++                Text(
++                    stringResource(
++                        if (granted) R.string.perm_state_on else R.string.perm_state_off
++                    ),
++                    style = MaterialTheme.typography.labelSmall,
++                    color = stateColor,
++                )
++            }
++            description?.let {
++                Text(
++                    it,
++                    style = MaterialTheme.typography.bodySmall,
++                    color = MaterialTheme.colorScheme.onSurfaceVariant,
++                    maxLines = 2,
++                    overflow = TextOverflow.Ellipsis,
++                )
++            }
++        }
++        if (granted == false && onOpen != null) {
++            TextButton(
++                onClick = onOpen,
++                modifier = Modifier.heightIn(min = 40.dp),
++            ) {
++                Text(
++                    stringResource(R.string.grant_action),
++                    maxLines = 1,
++                    color = if (optional) MaterialTheme.colorScheme.primary
++                    else MaterialTheme.colorScheme.error,
++                )
++            }
++        } else if (trailing != null) {
++            trailing()
++        }
++    }
++}
++
++/** 设置页分组：标题 + 内容，组间距由外层 24dp 控制，组内 8dp */
++@Composable
++internal fun SectionBlock(
++    title: String,
++    content: @Composable ColumnScope.() -> Unit,
++) {
++    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++        SectionHeader(title)
++        content()
++    }
 +}
 diff --git a/app/src/main/java/com/notidoze/app/ui/DiagScreen.kt b/app/src/main/java/com/notidoze/app/ui/DiagScreen.kt
 index de9ae17..33de68e 100644
@@ -6025,7 +6345,7 @@ index 0000000..b891b81
 +    return "notidoze-${fmt.format(Date())}.csv"
 +}
 diff --git a/app/src/main/java/com/notidoze/app/ui/HomeScreen.kt b/app/src/main/java/com/notidoze/app/ui/HomeScreen.kt
-index 728488b..93f7258 100644
+index 728488b..29e11ad 100644
 --- a/app/src/main/java/com/notidoze/app/ui/HomeScreen.kt
 +++ b/app/src/main/java/com/notidoze/app/ui/HomeScreen.kt
 @@ -7,6 +7,7 @@ import android.provider.Settings
@@ -6036,7 +6356,14 @@ index 728488b..93f7258 100644
  import androidx.compose.foundation.Image
  import androidx.compose.foundation.background
  import androidx.compose.foundation.clickable
-@@ -25,8 +26,8 @@ import androidx.compose.foundation.layout.size
+@@ -19,14 +20,15 @@ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.heightIn
+ import androidx.compose.foundation.layout.offset
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
  import androidx.compose.foundation.layout.width
  import androidx.compose.foundation.lazy.LazyRow
  import androidx.compose.foundation.lazy.items
@@ -6046,12 +6373,12 @@ index 728488b..93f7258 100644
  import androidx.compose.foundation.shape.RoundedCornerShape
  import androidx.compose.foundation.verticalScroll
  import androidx.compose.material.icons.Icons
-@@ -35,14 +36,17 @@ import androidx.compose.material.icons.filled.Check
+@@ -35,14 +37,18 @@ import androidx.compose.material.icons.filled.Check
  import androidx.compose.material.icons.filled.Delete
  import androidx.compose.material.icons.filled.ExpandLess
  import androidx.compose.material.icons.filled.ExpandMore
--import androidx.compose.material.icons.filled.Notifications
 +import androidx.compose.material.icons.filled.MoreVert
+ import androidx.compose.material.icons.filled.Notifications
  import androidx.compose.material3.AlertDialog
  import androidx.compose.material3.Button
  import androidx.compose.material3.Card
@@ -6065,7 +6392,7 @@ index 728488b..93f7258 100644
  import androidx.compose.material3.MaterialTheme
  import androidx.compose.material3.SegmentedButton
  import androidx.compose.material3.SegmentedButtonDefaults
-@@ -76,6 +80,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+@@ -76,6 +82,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
  import androidx.compose.ui.platform.LocalContext
  import androidx.compose.ui.platform.LocalHapticFeedback
  import androidx.compose.ui.res.stringResource
@@ -6075,7 +6402,7 @@ index 728488b..93f7258 100644
  import androidx.compose.ui.text.font.FontWeight
  import androidx.compose.ui.text.style.TextAlign
  import androidx.compose.ui.text.style.TextOverflow
-@@ -87,17 +94,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
+@@ -87,17 +96,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
  import com.notidoze.app.NotiDozeApp
  import com.notidoze.app.R
  import com.notidoze.app.data.AppSettings
@@ -6097,7 +6424,7 @@ index 728488b..93f7258 100644
  
  /** 三种模式：打盹 / 专注 / 暂停 */
  private const val MODE_NAP = 0
-@@ -105,23 +111,25 @@ private const val MODE_FOCUS = 1
+@@ -105,23 +113,25 @@ private const val MODE_FOCUS = 1
  private const val MODE_PAUSE = 2
  
  /**
@@ -6127,7 +6454,7 @@ index 728488b..93f7258 100644
  
      var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
      LaunchedEffect(Unit) {
-@@ -140,16 +148,14 @@ fun HomeScreen(
+@@ -140,16 +150,14 @@ fun HomeScreen(
          lifecycleOwner.lifecycle.addObserver(observer)
          onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
      }
@@ -6152,7 +6479,7 @@ index 728488b..93f7258 100644
      val notifPermLauncher = rememberLauncherForActivityResult(
          ActivityResultContracts.RequestPermission()
      ) { resumeTick++ }
-@@ -161,8 +167,7 @@ fun HomeScreen(
+@@ -161,8 +169,7 @@ fun HomeScreen(
      }
      var durationMin by rememberSaveable { mutableIntStateOf(60) }
  
@@ -6162,7 +6489,7 @@ index 728488b..93f7258 100644
  
      fun safeStart(intent: android.content.Intent?) {
          try {
-@@ -171,8 +176,72 @@ fun HomeScreen(
+@@ -171,8 +178,72 @@ fun HomeScreen(
          }
      }
  
@@ -6236,7 +6563,7 @@ index 728488b..93f7258 100644
      if (clearConfirm) {
          AlertDialog(
              onDismissRequest = { clearConfirm = false },
-@@ -181,8 +250,14 @@ fun HomeScreen(
+@@ -181,8 +252,14 @@ fun HomeScreen(
              confirmButton = {
                  TextButton(onClick = {
                      clearConfirm = false
@@ -6253,7 +6580,7 @@ index 728488b..93f7258 100644
              },
              dismissButton = {
                  TextButton(onClick = { clearConfirm = false }) {
-@@ -191,6 +266,7 @@ fun HomeScreen(
+@@ -191,6 +268,7 @@ fun HomeScreen(
              },
          )
      }
@@ -6261,7 +6588,7 @@ index 728488b..93f7258 100644
      detail?.let { n ->
          AlertDialog(
              onDismissRequest = { detail = null },
-@@ -220,6 +296,14 @@ fun HomeScreen(
+@@ -220,6 +298,14 @@ fun HomeScreen(
                              color = MaterialTheme.colorScheme.onSurfaceVariant,
                          )
                      }
@@ -6276,7 +6603,7 @@ index 728488b..93f7258 100644
                  }
              },
              confirmButton = {
-@@ -237,15 +321,84 @@ fun HomeScreen(
+@@ -237,39 +323,138 @@ fun HomeScreen(
                          AppUtils.openNotification(context, item.key, item.packageName)
                      }) { Text(stringResource(R.string.open)) }
                      TextButton(onClick = {
@@ -6363,9 +6690,10 @@ index 728488b..93f7258 100644
      Column(
          modifier
              .fillMaxSize()
-@@ -253,22 +406,51 @@ fun HomeScreen(
+             .verticalScroll(rememberScrollState())
              .padding(horizontal = 16.dp, vertical = 8.dp),
-         verticalArrangement = Arrangement.spacedBy(16.dp),
+-        verticalArrangement = Arrangement.spacedBy(16.dp),
++        verticalArrangement = Arrangement.spacedBy(Ui.SectionGap),
      ) {
 -        if (!listenerGranted) {
 -            PermissionBanner(
@@ -6426,9 +6754,11 @@ index 728488b..93f7258 100644
 +        )
 +
          // ── 打盹中的消息 ──
++        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
          Row(verticalAlignment = Alignment.CenterVertically) {
              Column(Modifier.weight(1f)) {
-@@ -280,22 +462,53 @@ fun HomeScreen(
+                 Text(
+@@ -280,51 +465,63 @@ fun HomeScreen(
                  if (pending.isNotEmpty()) {
                      val next = pending.minOf { it.releaseAt }
                      Text(
@@ -6491,7 +6821,41 @@ index 728488b..93f7258 100644
                  }
              }
          }
-@@ -334,9 +547,7 @@ fun HomeScreen(
+ 
+         if (pending.isEmpty()) {
+-            Card(
+-                colors = CardDefaults.cardColors(
+-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+-                ),
+-            ) {
+-                Column(
+-                    Modifier
+-                        .fillMaxWidth()
+-                        .padding(vertical = 20.dp, horizontal = 16.dp),
+-                    horizontalAlignment = Alignment.CenterHorizontally,
+-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+-                ) {
+-                    Text(
+-                        stringResource(R.string.inbox_empty_title),
+-                        style = MaterialTheme.typography.bodyMedium,
+-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+-                    )
+-                    Text(
+-                        stringResource(R.string.inbox_empty_desc),
+-                        style = MaterialTheme.typography.bodySmall,
+-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+-                    )
+-                }
+-            }
++            EmptyState(
++                icon = Icons.Filled.Notifications,
++                title = stringResource(R.string.inbox_empty_title),
++                description = stringResource(R.string.inbox_empty_desc),
++            )
+         } else {
+             pending.forEach { item ->
+                 key(item.id) {
+@@ -334,13 +531,12 @@ fun HomeScreen(
                          onRelease = {
                              scope.launch { ReleaseManager.releaseNow(context, listOf(item.id)) }
                          },
@@ -6502,7 +6866,12 @@ index 728488b..93f7258 100644
                      )
                  }
              }
-@@ -349,125 +560,294 @@ fun HomeScreen(
+         }
++        }
+ 
+         // ── 消息 ──
+         MessagesStrip(
+@@ -349,125 +545,323 @@ fun HomeScreen(
              onOpenApp = onOpenApp,
          )
  
@@ -6566,7 +6935,8 @@ index 728488b..93f7258 100644
 +        Spacer(Modifier.height(8.dp))
 +    }
 +}
-+
+ 
+-                    if (!settings.masterEnabled) {
 +/** 一项缺失的权限：标题 + 说明 + 处理入口（可选的「不再提示」） */
 +private data class PermItem(
 +    val title: String,
@@ -6576,8 +6946,7 @@ index 728488b..93f7258 100644
 +    val onDismiss: (() -> Unit)? = null,
 +    val onClick: () -> Unit,
 +)
- 
--                    if (!settings.masterEnabled) {
++
 +/**
 + * 叫醒可靠性清单：必需项用 errorContainer 强调，可选项用中性容器 +「可选」标签；
 + * 可收起为一行摘要（旋转保留展开状态）。
@@ -6825,8 +7194,11 @@ index 728488b..93f7258 100644
 +    onResume: (Int) -> Unit,
 +    onInterval: (Int) -> Unit,
 +) {
-+    Card {
-+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
++    Card(shape = Ui.CardShape) {
++        Column(
++            Modifier.padding(start = Ui.CardPadding, end = Ui.CardPadding, top = 12.dp, bottom = Ui.CardPadding),
++            verticalArrangement = Arrangement.spacedBy(12.dp),
++        ) {
 +            Row(verticalAlignment = Alignment.CenterVertically) {
 +                Text(
 +                    stringResource(R.string.master_title),
@@ -6848,7 +7220,21 @@ index 728488b..93f7258 100644
 +                        selected = activeMode == value,
 +                        shape = SegmentedButtonDefaults.itemShape(i, modeOptions.size),
 +                        onClick = { onModeClick(value) },
-+                        label = { Text(stringResource(label), maxLines = 1) },
++                        // 去掉默认对勾图标，保证三段等宽、文案居中
++                        icon = {},
++                        colors = SegmentedButtonDefaults.colors(
++                            activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
++                            activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
++                        ),
++                        label = {
++                            Text(
++                                stringResource(label),
++                                maxLines = 1,
++                                softWrap = false,
++                                style = MaterialTheme.typography.labelMedium,
++                            )
++                        },
++                        modifier = Modifier.weight(1f),
 +                    )
 +                }
 +            }
@@ -6862,12 +7248,21 @@ index 728488b..93f7258 100644
 +            }
 +
 +            when (activeMode) {
-+                MODE_NAP -> ModeChips(
-+                    label = stringResource(R.string.nap_interval_label),
-+                    values = listOf(15, 30, 60, 120),
-+                    selected = settings.defaultIntervalMin,
-+                    onSelect = onInterval,
-+                )
++                MODE_NAP -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
++                    Text(
++                        stringResource(R.string.nap_interval_label),
++                        style = MaterialTheme.typography.bodyMedium,
++                    )
++                    ChoiceChipRow(
++                        options = listOf(15, 30, 60, 120),
++                        selected = settings.defaultIntervalMin,
++                        label = { v ->
++                            if (v >= 120) stringResource(R.string.hours_fmt, v / 60)
++                            else stringResource(R.string.minutes_fmt, v)
++                        },
++                        onSelect = onInterval,
++                    )
++                }
 +                else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 +                    Row(verticalAlignment = Alignment.CenterVertically) {
 +                        Text(
@@ -6887,10 +7282,13 @@ index 728488b..93f7258 100644
 +                            Text(stringResource(R.string.mode_end))
 +                        }
 +                    }
-+                    ModeChips(
-+                        label = "",
-+                        values = listOf(30, 60, 90, 120),
++                    ChoiceChipRow(
++                        options = listOf(30, 60, 90, 120),
 +                        selected = durationMin,
++                        label = { v ->
++                            if (v >= 120) stringResource(R.string.hours_fmt, v / 60)
++                            else stringResource(R.string.minutes_fmt, v)
++                        },
 +                        onSelect = onResume,
 +                    )
 +                }
@@ -6899,7 +7297,31 @@ index 728488b..93f7258 100644
      }
  }
  
-@@ -591,7 +971,7 @@ private fun BoxScope.CountBadge(count: Int, highlight: Boolean) {
+@@ -485,18 +879,11 @@ private fun MessagesStrip(
+             fontWeight = FontWeight.SemiBold,
+         )
+         if (apps.isEmpty()) {
+-            Card(
+-                colors = CardDefaults.cardColors(
+-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+-                ),
+-            ) {
+-                Text(
+-                    stringResource(R.string.messages_empty),
+-                    style = MaterialTheme.typography.bodySmall,
+-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+-                    modifier = Modifier.padding(16.dp),
+-                )
+-            }
++            EmptyState(
++                icon = Icons.Filled.Notifications,
++                title = stringResource(R.string.messages_empty),
++                description = stringResource(R.string.messages_empty_desc),
++            )
+         } else {
+             LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                 item(key = "__all__") {
+@@ -591,7 +978,7 @@ private fun BoxScope.CountBadge(count: Int, highlight: Boolean) {
              .padding(horizontal = 5.dp, vertical = 1.dp),
      ) {
          Text(
@@ -6908,7 +7330,15 @@ index 728488b..93f7258 100644
              style = MaterialTheme.typography.labelSmall,
              color = if (highlight) MaterialTheme.colorScheme.onPrimary
              else MaterialTheme.colorScheme.onSurfaceVariant,
-@@ -630,31 +1010,6 @@ private fun AdvancedSection() {
+@@ -607,6 +994,7 @@ private fun AdvancedSection() {
+         Row(
+             Modifier
+                 .fillMaxWidth()
++                .heightIn(min = 48.dp)
+                 .clip(RoundedCornerShape(12.dp))
+                 .clickable { open = !open }
+                 .padding(horizontal = 4.dp, vertical = 8.dp),
+@@ -630,68 +1018,19 @@ private fun AdvancedSection() {
      }
  }
  
@@ -6937,10 +7367,34 @@ index 728488b..93f7258 100644
 -    }
 -}
 -
- @OptIn(ExperimentalMaterial3Api::class)
- @Composable
- private fun ModeChips(
-@@ -686,12 +1041,15 @@ private fun ModeChips(
+-@OptIn(ExperimentalMaterial3Api::class)
+-@Composable
+-private fun ModeChips(
+-    label: String,
+-    values: List<Int>,
+-    selected: Int,
+-    onSelect: (Int) -> Unit,
+-) {
+-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+-        if (label.isNotBlank()) {
+-            Text(
+-                label,
+-                style = MaterialTheme.typography.bodyMedium,
+-            )
+-        }
+-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+-            values.forEach { v ->
+-                FilterChip(
+-                    selected = selected == v,
+-                    onClick = { onSelect(v) },
+-                    label = { Text(stringResource(R.string.minutes_fmt, v)) },
+-                )
+-            }
+-        }
+-    }
+-}
+-
+ /** 一条打盹中的通知：右滑叫醒，左滑丢弃，点按查看详情 */
  @OptIn(ExperimentalMaterial3Api::class)
  @Composable
  private fun NappingRow(
@@ -6957,7 +7411,7 @@ index 728488b..93f7258 100644
      val dismissState = rememberSwipeToDismissBoxState(
          confirmValueChange = { value ->
              when (value) {
-@@ -718,13 +1076,13 @@ private fun NappingRow(
+@@ -718,13 +1057,13 @@ private fun NappingRow(
                  SwipeToDismissBoxValue.StartToEnd -> SwipeHint(
                      color = releaseColor,
                      icon = Icons.Filled.Check,
@@ -6973,7 +7427,7 @@ index 728488b..93f7258 100644
                      alignment = Alignment.CenterEnd,
                      contentColor = MaterialTheme.colorScheme.onErrorContainer,
                  )
-@@ -734,6 +1092,19 @@ private fun NappingRow(
+@@ -734,6 +1073,19 @@ private fun NappingRow(
      ) {
          Card(
              onClick = onOpen,
@@ -6993,7 +7447,7 @@ index 728488b..93f7258 100644
              colors = CardDefaults.cardColors(
                  containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
              ),
-@@ -757,7 +1128,7 @@ private fun NappingRow(
+@@ -757,7 +1109,7 @@ private fun NappingRow(
                              modifier = Modifier.weight(1f, fill = false),
                          )
                          Text(
@@ -7002,7 +7456,7 @@ index 728488b..93f7258 100644
                              style = MaterialTheme.typography.labelSmall,
                              color = MaterialTheme.colorScheme.onSurfaceVariant,
                              maxLines = 1,
-@@ -777,7 +1148,7 @@ private fun NappingRow(
+@@ -777,7 +1129,7 @@ private fun NappingRow(
                  }
                  Column(horizontalAlignment = Alignment.End) {
                      Text(
@@ -7011,7 +7465,7 @@ index 728488b..93f7258 100644
                          style = MaterialTheme.typography.labelMedium,
                          color = MaterialTheme.colorScheme.primary,
                      )
-@@ -817,5 +1188,3 @@ private fun SwipeHint(
+@@ -817,5 +1169,3 @@ private fun SwipeHint(
          }
      }
  }
@@ -7329,7 +7783,7 @@ index 32d7dbc..b275d92 100644
 +@Composable
 +private fun fmtTime(ts: Long): String = TimeFmt.clock(LocalContext.current, ts)
 diff --git a/app/src/main/java/com/notidoze/app/ui/RulesScreen.kt b/app/src/main/java/com/notidoze/app/ui/RulesScreen.kt
-index fce9d5b..51acc32 100644
+index fce9d5b..2f5c91c 100644
 --- a/app/src/main/java/com/notidoze/app/ui/RulesScreen.kt
 +++ b/app/src/main/java/com/notidoze/app/ui/RulesScreen.kt
 @@ -4,24 +4,36 @@ import android.Manifest
@@ -7484,32 +7938,47 @@ index fce9d5b..51acc32 100644
                  }
                  editing = null
              },
-@@ -156,7 +188,7 @@ fun RulesSection() {
+@@ -150,25 +182,28 @@ fun RulesSection() {
+                         stringResource(R.string.rules_subtitle_fmt, rules.size),
+                         style = MaterialTheme.typography.bodySmall,
+                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+-                        maxLines = 1,
++                        maxLines = 2,
+                         overflow = TextOverflow.Ellipsis,
+                     )
                  }
              }
              FilledTonalButton(
 -                onClick = { editing = RuleEntity(createdAt = System.currentTimeMillis()) },
+-                contentPadding = PaddingValues(horizontal = 14.dp),
 +                onClick = { editing = RuleDraft(createdAt = System.currentTimeMillis()) },
-                 contentPadding = PaddingValues(horizontal = 14.dp),
++                shape = Ui.ButtonShape,
++                modifier = Modifier.heightIn(min = 48.dp),
              ) {
                  Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-@@ -181,19 +213,33 @@ fun RulesSection() {
+                 Text(
+                     stringResource(R.string.rule_new),
+                     modifier = Modifier.padding(start = 4.dp),
++                    maxLines = 1,
+                 )
+             }
+         }
+ 
+         if (rules.isEmpty()) {
+             Card(
++                shape = Ui.CardShape,
+                 colors = CardDefaults.cardColors(
+                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                 ),
+@@ -181,57 +216,62 @@ fun RulesSection() {
                  )
              }
          } else {
-+            // 顺序提示：规则自上而下匹配，排序可改变命中优先级
-+            Text(
-+                stringResource(R.string.rule_order_hint),
-+                style = MaterialTheme.typography.bodySmall,
-+                color = MaterialTheme.colorScheme.onSurfaceVariant,
-+                maxLines = 1,
-+                overflow = TextOverflow.Ellipsis,
-+                modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-+            )
-             Card {
+-            Card {
++            Card(shape = Ui.CardShape) {
                  Column {
                      rules.forEachIndexed { index, rule ->
-                         if (index > 0) HorizontalDivider()
+-                        if (index > 0) HorizontalDivider()
 -                        RuleItem(
 -                            rule = rule,
 -                            onClick = { editing = rule },
@@ -7518,7 +7987,8 @@ index fce9d5b..51acc32 100644
 -                            },
 -                            onDelete = { deleteTarget = rule },
 -                            onMove = { target -> moveRule(rule, target, rules, scope) { ruleDao.put(it) } },
--                        )
++                        // 分隔线与规则标题左对齐（16dp 行内边距 + 26dp 徽标 + 12dp 间距）
++                        if (index > 0) HorizontalDivider(Modifier.padding(start = 54.dp))
 +                        key(rule.id) {
 +                            RuleItem(
 +                                rule = rule,
@@ -7533,10 +8003,58 @@ index fce9d5b..51acc32 100644
 +                                },
 +                            )
 +                        }
++                    }
++                    // 全局兜底：作为规则卡的最后一行，不再单独浮块
++                    HorizontalDivider()
++                    Row(
++                        Modifier
++                            .fillMaxWidth()
++                            .padding(horizontal = 16.dp, vertical = 12.dp),
++                        verticalAlignment = Alignment.CenterVertically,
++                        horizontalArrangement = Arrangement.spacedBy(8.dp),
++                    ) {
++                        StatusDot(MaterialTheme.colorScheme.primary)
++                        Text(
++                            stringResource(
++                                R.string.fallback_footer_fmt,
++                                stringResource(
++                                    R.string.minutes_fmt,
++                                    settings.defaultIntervalMin,
++                                ),
++                            ),
++                            style = MaterialTheme.typography.bodySmall,
++                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                         )
                      }
                  }
              }
-@@ -227,11 +273,11 @@ fun RulesSection() {
+         }
+-
+-        // 未命中时的兜底
+-        Card(
+-            colors = CardDefaults.cardColors(
+-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+-            ),
+-        ) {
+-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+-                Text(
+-                    stringResource(R.string.fallback_title),
+-                    style = MaterialTheme.typography.labelMedium,
+-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+-                )
+-                Text(
+-                    stringResource(
+-                        R.string.fallback_summary_fmt,
+-                        stringResource(R.string.minutes_fmt, settings.defaultIntervalMin),
+-                    ),
+-                    style = MaterialTheme.typography.bodySmall,
+-                    modifier = Modifier.padding(top = 2.dp),
+-                )
+-            }
+-        }
+     }
+ }
+ 
  private enum class MoveTarget { TOP, UP, DOWN }
  
  private fun moveRule(
@@ -7551,7 +8069,7 @@ index fce9d5b..51acc32 100644
  ) {
      val index = rules.indexOfFirst { it.id == rule.id }
      if (index < 0) return
-@@ -253,7 +299,8 @@ private fun moveRule(
+@@ -253,7 +293,8 @@ private fun moveRule(
  @OptIn(ExperimentalFoundationApi::class)
  @Composable
  private fun RuleItem(
@@ -7561,29 +8079,36 @@ index fce9d5b..51acc32 100644
      onClick: () -> Unit,
      onToggle: (Boolean) -> Unit,
      onDelete: () -> Unit,
-@@ -265,56 +312,134 @@ private fun RuleItem(
-         ACTION_MUTE -> MaterialTheme.colorScheme.tertiary
-         else -> MaterialTheme.colorScheme.onSurfaceVariant
+@@ -261,60 +302,156 @@ private fun RuleItem(
+ ) {
+     var menuOpen by remember { mutableStateOf(false) }
+     val actionColor = when (rule.action) {
+-        ACTION_PASS -> MaterialTheme.colorScheme.primary
+-        ACTION_MUTE -> MaterialTheme.colorScheme.tertiary
+-        else -> MaterialTheme.colorScheme.onSurfaceVariant
++        ACTION_PASS -> MaterialTheme.colorScheme.tertiary
++        ACTION_NAP -> MaterialTheme.colorScheme.primary
++        ACTION_MUTE -> MaterialTheme.colorScheme.secondary
++        else -> MaterialTheme.colorScheme.error
      }
 -    Box {
 -        Row(
-+    // 读屏播报：先报序号，再报条件与动作
-+    val spoken = stringResource(
-+        R.string.dot_fmt,
-+        stringResource(
-+            R.string.dot_fmt,
-+            stringResource(R.string.rule_position_fmt, position),
-+            ruleConditionText(rule),
-+        ),
-+        ruleActionText(rule),
-+    )
++    val titleText = ruleConditionText(rule)
++    val metaText = ruleMetaText(rule)
++    val actionText = ruleActionText(rule)
++    // 读屏播报：先报序号，再报条件、元数据与动作
++    var spoken = stringResource(R.string.rule_position_fmt, position)
++    listOfNotNull(titleText, metaText, actionText).forEach {
++        spoken = stringResource(R.string.dot_fmt, spoken, it)
++    }
 +
 +    Row(
 +        Modifier
 +            .fillMaxWidth()
 +            .animateItemPlacement(position)
++            .heightIn(min = Ui.RowMinHeight)
 +            .combinedClickable(onClick = onClick, onLongClick = { menuOpen = true })
-+            .padding(horizontal = 16.dp, vertical = 12.dp),
++            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
 +        verticalAlignment = Alignment.CenterVertically,
 +        horizontalArrangement = Arrangement.spacedBy(12.dp),
 +    ) {
@@ -7594,23 +8119,16 @@ index fce9d5b..51acc32 100644
 -                .combinedClickable(onClick = onClick, onLongClick = { menuOpen = true })
 -                .padding(horizontal = 16.dp, vertical = 12.dp),
 -            verticalAlignment = Alignment.CenterVertically,
-+                .size(24.dp)
++                .size(26.dp)
 +                .clip(CircleShape)
-+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
++                .background(MaterialTheme.colorScheme.secondaryContainer),
 +            contentAlignment = Alignment.Center,
          ) {
 -            Column(Modifier.weight(1f)) {
--                Text(
--                    ruleConditionText(rule),
--                    style = MaterialTheme.typography.bodyLarge,
--                    maxLines = 2,
--                    overflow = TextOverflow.Ellipsis,
--                    color = if (rule.enabled) MaterialTheme.colorScheme.onSurface
--                    else MaterialTheme.colorScheme.onSurfaceVariant,
 +            Text(
 +                position.toString(),
-+                style = MaterialTheme.typography.labelSmall,
-+                color = MaterialTheme.colorScheme.onSurfaceVariant,
++                style = MaterialTheme.typography.labelMedium,
++                color = MaterialTheme.colorScheme.onSecondaryContainer,
 +            )
 +        }
 +        Column(
@@ -7620,7 +8138,7 @@ index fce9d5b..51acc32 100644
 +            verticalArrangement = Arrangement.spacedBy(2.dp),
 +        ) {
 +            Text(
-+                ruleConditionText(rule),
++                titleText,
 +                style = MaterialTheme.typography.bodyMedium,
 +                fontWeight = FontWeight.Medium,
 +                maxLines = 2,
@@ -7628,26 +8146,48 @@ index fce9d5b..51acc32 100644
 +                color = if (rule.enabled) MaterialTheme.colorScheme.onSurface
 +                else MaterialTheme.colorScheme.onSurfaceVariant,
 +            )
-+            Text(
-+                ruleActionText(rule),
-+                style = MaterialTheme.typography.bodySmall,
-+                color = if (rule.enabled) actionColor
-+                else MaterialTheme.colorScheme.onSurfaceVariant,
-+            )
-+        }
-+        Box {
-+            IconButton(onClick = { menuOpen = true }) {
-+                Icon(
-+                    Icons.Filled.MoreVert,
-+                    contentDescription = stringResource(R.string.more_actions),
-+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
++            Row(
++                verticalAlignment = Alignment.CenterVertically,
++                horizontalArrangement = Arrangement.spacedBy(6.dp),
++            ) {
++                StatusDot(
++                    if (rule.enabled) actionColor else MaterialTheme.colorScheme.onSurfaceVariant
++                )
+                 Text(
+-                    ruleConditionText(rule),
+-                    style = MaterialTheme.typography.bodyLarge,
++                    actionText,
++                    style = MaterialTheme.typography.bodySmall,
+                     maxLines = 2,
+                     overflow = TextOverflow.Ellipsis,
+-                    color = if (rule.enabled) MaterialTheme.colorScheme.onSurface
++                    color = if (rule.enabled) actionColor
+                     else MaterialTheme.colorScheme.onSurfaceVariant,
                  )
--                Text(
++            }
++            // 元数据（时段 / 防轰炸窗口）单独一行，与标题左对齐
++            metaText?.let {
+                 Text(
 -                    ruleActionText(rule),
 -                    style = MaterialTheme.typography.labelMedium,
 -                    color = if (rule.enabled) actionColor
 -                    else MaterialTheme.colorScheme.onSurfaceVariant,
 -                    modifier = Modifier.padding(top = 2.dp),
++                    it,
++                    style = MaterialTheme.typography.bodySmall,
++                    color = MaterialTheme.colorScheme.onSurfaceVariant,
++                    maxLines = 2,
++                    overflow = TextOverflow.Ellipsis,
++                )
++            }
++        }
++        Box {
++            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
++                Icon(
++                    Icons.Filled.MoreVert,
++                    contentDescription = stringResource(R.string.more_actions),
++                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
++                )
 +            }
 +            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
 +                DropdownMenuItem(
@@ -7670,9 +8210,7 @@ index fce9d5b..51acc32 100644
 +        }
 +        // 触摸目标保持 >= 48dp，避免误触
 +        Box(
-+            Modifier
-+                .widthIn(min = 48.dp)
-+                .heightIn(min = 48.dp),
++            Modifier.size(48.dp),
 +            contentAlignment = Alignment.Center,
 +        ) {
              Switch(checked = rule.enabled, onCheckedChange = onToggle)
@@ -7735,7 +8273,7 @@ index fce9d5b..51acc32 100644
  
  @Composable
  private fun categoryLabel(cat: String): String? = when (cat) {
-@@ -341,7 +466,7 @@ private fun systemLabel(cond: Int): String? = when (cond) {
+@@ -341,7 +478,7 @@ private fun systemLabel(cond: Int): String? = when (cond) {
  }
  
  @Composable
@@ -7744,11 +8282,38 @@ index fce9d5b..51acc32 100644
      val parts = mutableListOf<String>()
      parts += if (rule.packages.isBlank()) stringResource(R.string.scope_all_apps)
      else {
-@@ -367,15 +492,23 @@ private fun ruleConditionText(rule: RuleEntity): String {
+@@ -353,6 +490,18 @@ private fun ruleConditionText(rule: RuleEntity): String {
+         .takeIf { it.isNotEmpty() }
+         ?.let { parts += it.joinToString("/") }
+     systemLabel(rule.systemCondition)?.let { parts += it }
++    if (rule.keyword.isNotBlank()) {
++        parts += stringResource(R.string.keyword_chip_fmt, rule.keyword)
++    }
++    var joined = parts.firstOrNull() ?: return ""
++    parts.drop(1).forEach { p -> joined = stringResource(R.string.dot_fmt, joined, p) }
++    return joined
++}
++
++/** 规则元数据（防轰炸窗口 / 生效时段）：单独一行、12sp、弱化颜色 */
++@Composable
++private fun ruleMetaText(rule: RuleDraft): String? {
++    val parts = mutableListOf<String>()
+     if (rule.systemCondition == SYSCOND_BURST) {
+         parts += stringResource(
+             R.string.burst_detail_fmt,
+@@ -360,22 +509,27 @@ private fun ruleConditionText(rule: RuleEntity): String {
+             rule.burstCount ?: 5,
+         )
+     }
+-    if (rule.keyword.isNotBlank()) {
+-        parts += stringResource(R.string.keyword_chip_fmt, rule.keyword)
+-    }
+     if (rule.windowMode != WINDOW_ALL_DAY &&
          rule.windowStartMin != null && rule.windowEndMin != null
      ) {
-         val window = "${fmtMin(rule.windowStartMin)}-${fmtMin(rule.windowEndMin)}"
+-        val window = "${fmtMin(rule.windowStartMin)}-${fmtMin(rule.windowEndMin)}"
 -        parts += if (rule.windowMode == WINDOW_INVERSE)
++        val window = "${fmtMin(rule.windowStartMin)}–${fmtMin(rule.windowEndMin)}"
 +        // 放行规则默认时段外生效；拦截类规则默认时段内生效
 +        val appliesInside = if (rule.action == ACTION_PASS) {
 +            rule.windowMode == WINDOW_INVERSE
@@ -7760,7 +8325,7 @@ index fce9d5b..51acc32 100644
          else stringResource(R.string.window_outside_fmt, window)
      }
 -    return parts.joinToString(" · ")
-+    var joined = parts.firstOrNull() ?: return ""
++    var joined = parts.firstOrNull() ?: return null
 +    parts.drop(1).forEach { p -> joined = stringResource(R.string.dot_fmt, joined, p) }
 +    return joined
  }
@@ -7771,7 +8336,7 @@ index fce9d5b..51acc32 100644
      ACTION_PASS -> stringResource(R.string.rule_pass)
      ACTION_MUTE -> stringResource(R.string.rule_mute)
      ACTION_DISCARD -> stringResource(R.string.action_discard)
-@@ -388,12 +521,12 @@ private fun ruleActionText(rule: RuleEntity): String = when (rule.action) {
+@@ -388,12 +542,12 @@ private fun ruleActionText(rule: RuleEntity): String = when (rule.action) {
  }
  
  /** 规则编辑面板 */
@@ -7787,7 +8352,7 @@ index fce9d5b..51acc32 100644
      onDelete: () -> Unit,
  ) {
      var action by remember { mutableIntStateOf(initial.action) }
-@@ -411,10 +544,66 @@ private fun RuleEditSheet(
+@@ -411,10 +565,66 @@ private fun RuleEditSheet(
      var windowEnd by remember { mutableLongStateOf((initial.windowEndMin ?: (18 * 60)).toLong()) }
      var appPickerOpen by remember { mutableStateOf(false) }
      var windowPickerTarget by remember { mutableStateOf<String?>(null) }
@@ -7855,7 +8420,7 @@ index fce9d5b..51acc32 100644
  
      if (appPickerOpen) {
          AppPickerDialog(
-@@ -465,7 +654,6 @@ private fun RuleEditSheet(
+@@ -465,7 +675,6 @@ private fun RuleEditSheet(
              Modifier
                  .fillMaxWidth()
                  .verticalScroll(rememberScrollState())
@@ -7863,7 +8428,7 @@ index fce9d5b..51acc32 100644
                  .padding(horizontal = 20.dp)
                  .padding(bottom = 24.dp),
              verticalArrangement = Arrangement.spacedBy(18.dp),
-@@ -492,44 +680,58 @@ private fun RuleEditSheet(
+@@ -492,44 +701,58 @@ private fun RuleEditSheet(
                  windowEndMin = windowEnd.toInt(),
              )
              Text(
@@ -7948,7 +8513,7 @@ index fce9d5b..51acc32 100644
              }
  
              // 应用范围
-@@ -557,34 +759,66 @@ private fun RuleEditSheet(
+@@ -557,34 +780,66 @@ private fun RuleEditSheet(
                  }
              }
  
@@ -8030,7 +8595,7 @@ index fce9d5b..51acc32 100644
              }
  
              // 系统状态
-@@ -609,7 +843,7 @@ private fun RuleEditSheet(
+@@ -609,7 +864,7 @@ private fun RuleEditSheet(
                              onClick = {
                                  systemCondition = value
                                  if (value == SYSCOND_CALENDAR &&
@@ -8039,7 +8604,7 @@ index fce9d5b..51acc32 100644
                                  ) {
                                      calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR)
                                  }
-@@ -619,30 +853,21 @@ private fun RuleEditSheet(
+@@ -619,30 +874,21 @@ private fun RuleEditSheet(
                      }
                  }
                  if (systemCondition == SYSCOND_BURST) {
@@ -8085,7 +8650,7 @@ index fce9d5b..51acc32 100644
                  }
              }
  
-@@ -687,6 +912,8 @@ private fun RuleEditSheet(
+@@ -687,6 +933,8 @@ private fun RuleEditSheet(
              // 时段
              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                  EditorLabel(stringResource(R.string.window_label))
@@ -8094,7 +8659,7 @@ index fce9d5b..51acc32 100644
                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                      FilterChip(
                          selected = windowMode == WINDOW_ALL_DAY,
-@@ -696,12 +923,26 @@ private fun RuleEditSheet(
+@@ -696,12 +944,26 @@ private fun RuleEditSheet(
                      FilterChip(
                          selected = windowMode == WINDOW_CUSTOM,
                          onClick = { windowMode = WINDOW_CUSTOM },
@@ -8123,7 +8688,7 @@ index fce9d5b..51acc32 100644
                      )
                  }
                  if (windowMode != WINDOW_ALL_DAY) {
-@@ -740,37 +981,30 @@ private fun RuleEditSheet(
+@@ -740,37 +1002,30 @@ private fun RuleEditSheet(
                  }
              }
  
@@ -8184,7 +8749,7 @@ index fce9d5b..51acc32 100644
                  }
              }
  
-@@ -779,6 +1013,34 @@ private fun RuleEditSheet(
+@@ -779,6 +1034,34 @@ private fun RuleEditSheet(
      }
  }
  
@@ -8220,35 +8785,69 @@ index fce9d5b..51acc32 100644
  private fun EditorLabel(text: String) {
      Text(
 diff --git a/app/src/main/java/com/notidoze/app/ui/SettingsScreen.kt b/app/src/main/java/com/notidoze/app/ui/SettingsScreen.kt
-index c211e53..7ae2e90 100644
+index c211e53..97dea85 100644
 --- a/app/src/main/java/com/notidoze/app/ui/SettingsScreen.kt
 +++ b/app/src/main/java/com/notidoze/app/ui/SettingsScreen.kt
-@@ -9,6 +9,7 @@ import android.os.PowerManager
- import android.provider.Settings
+@@ -1,39 +1,22 @@
+ package com.notidoze.app.ui
+ 
+ import android.Manifest
+-import android.app.AlarmManager
+ import android.content.Intent
+-import android.content.pm.PackageManager
+ import android.os.Build
+-import android.os.PowerManager
+-import android.provider.Settings
  import androidx.activity.compose.rememberLauncherForActivityResult
  import androidx.activity.result.contract.ActivityResultContracts
-+import androidx.compose.foundation.clickable
- import androidx.compose.foundation.horizontalScroll
+-import androidx.compose.foundation.horizontalScroll
  import androidx.compose.foundation.layout.Arrangement
  import androidx.compose.foundation.layout.Column
-@@ -22,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
- import androidx.compose.foundation.verticalScroll
+-import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+-import androidx.compose.foundation.layout.fillMaxSize
+-import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+-import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.foundation.verticalScroll
  import androidx.compose.material.icons.Icons
- import androidx.compose.material.icons.automirrored.filled.ArrowBack
+-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 +import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
  import androidx.compose.material3.Card
- import androidx.compose.material3.ExperimentalMaterial3Api
- import androidx.compose.material3.FilterChip
-@@ -46,6 +48,8 @@ import androidx.compose.runtime.setValue
- import androidx.compose.ui.Alignment
+-import androidx.compose.material3.ExperimentalMaterial3Api
+-import androidx.compose.material3.FilterChip
+ import androidx.compose.material3.HorizontalDivider
+ import androidx.compose.material3.Icon
+-import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.OutlinedButton
+-import androidx.compose.material3.Scaffold
+ import androidx.compose.material3.Text
+-import androidx.compose.material3.TextButton
+-import androidx.compose.material3.TopAppBar
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.collectAsState
+@@ -43,15 +26,13 @@ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.runtime.setValue
+-import androidx.compose.ui.Alignment
  import androidx.compose.ui.Modifier
  import androidx.compose.ui.platform.LocalContext
-+import androidx.compose.ui.semantics.semantics
-+import androidx.compose.ui.semantics.stateDescription
- import androidx.core.content.ContextCompat
+-import androidx.core.content.ContextCompat
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
  import androidx.lifecycle.Lifecycle
  import androidx.lifecycle.LifecycleEventObserver
-@@ -77,29 +81,12 @@ fun SettingsSection() {
+ import androidx.lifecycle.compose.LocalLifecycleOwner
+-import androidx.compose.ui.res.stringResource
+-import androidx.compose.ui.unit.dp
+ import com.notidoze.app.BuildConfig
+ import com.notidoze.app.NotiDozeApp
+ import com.notidoze.app.R
+@@ -77,29 +58,12 @@ fun SettingsSection() {
          onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
      }
  
@@ -8284,67 +8883,240 @@ index c211e53..7ae2e90 100644
      val notifPermLauncher = rememberLauncherForActivityResult(
          ActivityResultContracts.RequestPermission()
      ) { resumeTick++ }
-@@ -129,6 +116,7 @@ fun SettingsSection() {
-                     PermissionRow(
+@@ -120,50 +84,67 @@ fun SettingsSection() {
+     }
+ 
+     Column(
+-        verticalArrangement = Arrangement.spacedBy(12.dp),
++        verticalArrangement = Arrangement.spacedBy(Ui.SectionGap),
+     ) {
+-            // ── 权限 ──
+-            SectionHeader(stringResource(R.string.settings_section_perms))
+-            Card {
++        // ── 权限 ──
++        SectionBlock(stringResource(R.string.settings_section_perms)) {
++            Card(shape = Ui.CardShape) {
+                 Column {
+-                    PermissionRow(
++                    SettingRow(
                          title = stringResource(R.string.perm_listener),
                          granted = listenerGranted,
-+                        required = true,
                          onOpen = { safeStart(AppUtils.notificationListenerSettings()) },
                      )
                      if (Build.VERSION.SDK_INT >= 33) {
-@@ -136,6 +124,7 @@ fun SettingsSection() {
-                         PermissionRow(
+                         HorizontalDivider()
+-                        PermissionRow(
++                        SettingRow(
                              title = stringResource(R.string.perm_post),
                              granted = postGranted,
-+                            required = true,
-                             onOpen = { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+-                            onOpen = { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
++                            onOpen = {
++                                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
++                            },
                          )
                      }
-@@ -143,18 +132,28 @@ fun SettingsSection() {
-                     PermissionRow(
+                     HorizontalDivider()
+-                    PermissionRow(
++                    SettingRow(
                          title = stringResource(R.string.perm_alarm),
                          granted = exactGranted,
-+                        required = true,
-+                        hint = if (exactGranted) null
++                        description = if (exactGranted) null
 +                        else stringResource(R.string.perm_alarm_delayed),
                          onOpen = { safeStart(AppUtils.exactAlarmSettings(context)) },
                      )
                      HorizontalDivider()
-                     PermissionRow(
+-                    PermissionRow(
 -                        title = stringResource(R.string.perm_battery),
++                    SettingRow(
 +                        title = stringResource(R.string.perm_background),
++                        optional = true,
                          granted = batteryGranted,
 -                        onOpen = { safeStart(AppUtils.batteryOptimizationIntent(context)) },
-+                        required = false,
-+                        hint = stringResource(R.string.vendor_battery_desc),
++                        description = stringResource(R.string.vendor_battery_desc),
 +                        onOpen = {
 +                            // 与首页同一入口：厂商管理页优先，内部回退通用电池优化设置
 +                            safeStart(AppUtils.vendorBatteryIntent(context))
 +                        },
                      )
                      HorizontalDivider()
-                     PermissionRow(
+-                    PermissionRow(
++                    SettingRow(
                          title = stringResource(R.string.perm_calendar),
++                        optional = true,
                          granted = calendarGranted,
-+                        required = false,
-+                        desc = stringResource(R.string.perm_calendar_desc),
-                         onOpen = { calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR) },
+-                        onOpen = { calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR) },
++                        description = stringResource(R.string.perm_calendar_desc),
++                        onOpen = {
++                            calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR)
++                        },
                      )
                  }
-@@ -276,22 +275,29 @@ fun SettingsSection() {
-             // ── 诊断与关于 ──
-             SectionHeader(stringResource(R.string.settings_section_about))
-             Card {
+             }
++        }
+ 
+-            // ── 通知表现 ──
+-            SectionHeader(stringResource(R.string.settings_section_display))
+-            Card {
+-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
++        // ── 通知表现 ──
++        SectionBlock(stringResource(R.string.settings_section_display)) {
++            Card(shape = Ui.CardShape) {
++                Column(
++                    Modifier.padding(Ui.CardPadding),
++                    verticalArrangement = Arrangement.spacedBy(12.dp),
++                ) {
+                     SwitchCard(
+                         title = stringResource(R.string.placeholder_switch),
+                         desc = stringResource(R.string.placeholder_desc),
+@@ -178,26 +159,30 @@ fun SettingsSection() {
+                             stringResource(R.string.release_style_title),
+                             style = MaterialTheme.typography.titleMedium,
+                         )
+-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+-                            FilterChip(
+-                                selected = settings.releaseStyle == 0,
+-                                onClick = { scope.launch { container.settings.setReleaseStyle(0) } },
+-                                label = { Text(stringResource(R.string.style_individual)) },
+-                            )
+-                            FilterChip(
+-                                selected = settings.releaseStyle == 1,
+-                                onClick = { scope.launch { container.settings.setReleaseStyle(1) } },
+-                                label = { Text(stringResource(R.string.style_digest)) },
+-                            )
+-                        }
++                        ChoiceChipRow(
++                            options = listOf(0, 1),
++                            selected = settings.releaseStyle,
++                            label = { v ->
++                                stringResource(
++                                    if (v == 0) R.string.style_individual else R.string.style_digest
++                                )
++                            },
++                            onSelect = { v ->
++                                scope.launch { container.settings.setReleaseStyle(v) }
++                            },
++                        )
+                     }
+                 }
+             }
++        }
+ 
+-            // ── 数据 ──
+-            SectionHeader(stringResource(R.string.settings_section_data))
+-            Card {
+-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++        // ── 数据 ──
++        SectionBlock(stringResource(R.string.settings_section_data)) {
++            Card(shape = Ui.CardShape) {
++                Column(
++                    Modifier.padding(Ui.CardPadding),
++                    verticalArrangement = Arrangement.spacedBy(8.dp),
++                ) {
+                     SwitchCard(
+                         title = stringResource(R.string.wake_on_remove_title),
+                         desc = stringResource(R.string.wake_on_remove_desc),
+@@ -215,52 +200,50 @@ fun SettingsSection() {
+                     Text(
+                         stringResource(R.string.history_keep_desc),
+                         style = MaterialTheme.typography.bodySmall,
++                        color = MaterialTheme.colorScheme.onSurfaceVariant,
++                    )
++                    ChoiceChipRow(
++                        options = listOf(0, 7, 14, 30),
++                        selected = settings.keepHistoryDays,
++                        label = { d ->
++                            if (d == 0) stringResource(R.string.keep_forever)
++                            else stringResource(R.string.days_fmt, d)
++                        },
++                        onSelect = { d ->
++                            scope.launch { container.settings.setKeepHistoryDays(d) }
++                        },
+                     )
+-                    Row(
+-                        Modifier.horizontalScroll(rememberScrollState()),
+-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+-                    ) {
+-                        FilterChip(
+-                            selected = settings.keepHistoryDays == 0,
+-                            onClick = { scope.launch { container.settings.setKeepHistoryDays(0) } },
+-                            label = { Text(stringResource(R.string.keep_forever)) },
+-                        )
+-                        listOf(7, 14, 30).forEach { d ->
+-                            FilterChip(
+-                                selected = settings.keepHistoryDays == d,
+-                                onClick = { scope.launch { container.settings.setKeepHistoryDays(d) } },
+-                                label = { Text(stringResource(R.string.days_fmt, d)) },
+-                            )
+-                        }
+-                    }
+                 }
+             }
++        }
+ 
+-            // ── 外观 ──
+-            SectionHeader(stringResource(R.string.settings_section_look))
+-            Card {
+-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++        // ── 外观 ──
++        SectionBlock(stringResource(R.string.settings_section_look)) {
++            Card(shape = Ui.CardShape) {
++                Column(
++                    Modifier.padding(Ui.CardPadding),
++                    verticalArrangement = Arrangement.spacedBy(8.dp),
++                ) {
+                     Text(
+                         stringResource(R.string.theme_title),
+                         style = MaterialTheme.typography.titleMedium,
+                     )
+-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+-                        FilterChip(
+-                            selected = settings.themeMode == 0,
+-                            onClick = { scope.launch { container.settings.setThemeMode(0) } },
+-                            label = { Text(stringResource(R.string.theme_follow_system)) },
+-                        )
+-                        FilterChip(
+-                            selected = settings.themeMode == 1,
+-                            onClick = { scope.launch { container.settings.setThemeMode(1) } },
+-                            label = { Text(stringResource(R.string.theme_light)) },
+-                        )
+-                        FilterChip(
+-                            selected = settings.themeMode == 2,
+-                            onClick = { scope.launch { container.settings.setThemeMode(2) } },
+-                            label = { Text(stringResource(R.string.theme_dark)) },
+-                        )
+-                    }
++                    ChoiceChipRow(
++                        options = listOf(0, 1, 2),
++                        selected = settings.themeMode,
++                        label = { mode ->
++                            stringResource(
++                                when (mode) {
++                                    1 -> R.string.theme_light
++                                    2 -> R.string.theme_dark
++                                    else -> R.string.theme_follow_system
++                                }
++                            )
++                        },
++                        onSelect = { mode ->
++                            scope.launch { container.settings.setThemeMode(mode) }
++                        },
++                    )
+                     SwitchCard(
+                         title = stringResource(R.string.dynamic_color_title),
+                         desc = stringResource(R.string.dynamic_color_desc),
+@@ -272,71 +255,37 @@ fun SettingsSection() {
+                     )
+                 }
+             }
+-
+-            // ── 诊断与关于 ──
+-            SectionHeader(stringResource(R.string.settings_section_about))
+-            Card {
 -                Column(
-+                Row(
-                     Modifier
+-                    Modifier
 -                        .padding(16.dp),
 -                    verticalArrangement = Arrangement.spacedBy(8.dp),
-+                        .fillMaxWidth()
-+                        .clickable { diagOpen = true }
-+                        .padding(horizontal = 16.dp, vertical = 14.dp),
-+                    verticalAlignment = Alignment.CenterVertically,
-                 ) {
+-                ) {
 -                    Text(
 -                        stringResource(R.string.diag_title),
 -                        style = MaterialTheme.typography.titleMedium,
@@ -8355,110 +9127,80 @@ index c211e53..7ae2e90 100644
 -                    )
 -                    OutlinedButton(onClick = { diagOpen = true }) {
 -                        Text(stringResource(R.string.diag_title))
-+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-+                        Text(
-+                            stringResource(R.string.diag_title),
-+                            style = MaterialTheme.typography.titleMedium,
-+                        )
-+                        Text(
-+                            stringResource(R.string.diag_entry_desc),
-+                            style = MaterialTheme.typography.bodySmall,
-+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-+                        )
-                     }
-+                    Icon(
-+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-+                        contentDescription = null,
-+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-+                    )
-                 }
-             }
-             Card {
-@@ -313,29 +319,74 @@ fun SettingsSection() {
+-                    }
+-                }
+-            }
+-            Card {
+-                Column(Modifier.padding(16.dp)) {
+-                    Text(
+-                        stringResource(R.string.about_version_fmt, BuildConfig.VERSION_NAME),
+-                        style = MaterialTheme.typography.bodyMedium,
+-                    )
+-                    Spacer(Modifier.height(4.dp))
+-                    Text(
+-                        stringResource(R.string.about_gpl),
+-                        style = MaterialTheme.typography.bodySmall,
+-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+-                    )
+-                }
+-            }
+-
+-            Spacer(Modifier.height(8.dp))
          }
- }
+-}
  
 -/** 权限行：名称 + 状态 + 未开启时的入口 */
-+/** 权限行：名称 + 必需/可选 + 状态 + 未开启时的入口 */
- @Composable
+-@Composable
 -private fun PermissionRow(title: String, granted: Boolean, onOpen: () -> Unit) {
-+private fun PermissionRow(
-+    title: String,
-+    granted: Boolean,
-+    required: Boolean,
-+    hint: String? = null,
-+    desc: String? = null,
-+    onOpen: () -> Unit,
-+) {
-+    val badge = stringResource(
-+        if (required) R.string.perm_required_label else R.string.perm_optional_label
-+    )
-+    val state = stringResource(if (granted) R.string.perm_state_on else R.string.perm_state_off)
-+    // 可选权限未开启用中性色，只有必需权限缺失才用 error
-+    val stateColor = when {
-+        granted -> MaterialTheme.colorScheme.primary
-+        required -> MaterialTheme.colorScheme.error
-+        else -> MaterialTheme.colorScheme.onSurfaceVariant
-+    }
-+    val stateDesc = stringResource(R.string.dot_fmt, badge, state)
-     Row(
-         Modifier
-             .fillMaxWidth()
+-    Row(
+-        Modifier
+-            .fillMaxWidth()
 -            .padding(horizontal = 16.dp, vertical = 10.dp),
-+            .padding(horizontal = 16.dp, vertical = 10.dp)
-+            .semantics(mergeDescendants = true) { stateDescription = stateDesc },
-         verticalAlignment = Alignment.CenterVertically,
-     ) {
-         Column(Modifier.weight(1f)) {
+-        verticalAlignment = Alignment.CenterVertically,
+-    ) {
+-        Column(Modifier.weight(1f)) {
 -            Text(title, style = MaterialTheme.typography.bodyLarge)
-+            Row(verticalAlignment = Alignment.CenterVertically) {
-+                Text(title, style = MaterialTheme.typography.bodyLarge)
-+                if (!required) {
-+                    Text(
-+                        stringResource(R.string.perm_optional_label),
-+                        style = MaterialTheme.typography.labelSmall,
-+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-+                        modifier = Modifier.padding(start = 8.dp),
-+                    )
-+                }
++        // ── 诊断与关于 ──
++        SectionBlock(stringResource(R.string.settings_section_about)) {
++            Card(shape = Ui.CardShape) {
++                SettingRow(
++                    title = stringResource(R.string.diag_title),
++                    description = stringResource(R.string.diag_entry_desc),
++                    onClick = { diagOpen = true },
++                    trailing = {
++                        Icon(
++                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
++                            contentDescription = null,
++                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
++                        )
++                    },
++                )
 +            }
++            // 版本与许可是纯信息，合并成一行 footer，不再单独占一张卡
              Text(
--                stringResource(
+                 stringResource(
 -                    if (granted) R.string.perm_state_on else R.string.perm_state_off
--                ),
-+                state,
-                 style = MaterialTheme.typography.labelSmall,
++                    R.string.about_footer_fmt,
++                    BuildConfig.VERSION_NAME,
++                    stringResource(R.string.about_gpl),
+                 ),
+-                style = MaterialTheme.typography.labelSmall,
 -                color = if (granted) MaterialTheme.colorScheme.primary
 -                else MaterialTheme.colorScheme.error,
-+                color = stateColor,
++                style = MaterialTheme.typography.bodySmall,
++                color = MaterialTheme.colorScheme.onSurfaceVariant,
++                modifier = Modifier.padding(start = 4.dp),
              )
-+            desc?.let {
-+                Text(
-+                    it,
-+                    style = MaterialTheme.typography.labelSmall,
-+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-+                )
-+            }
-+            if (!granted && hint != null) {
-+                Text(
-+                    hint,
-+                    style = MaterialTheme.typography.labelSmall,
-+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-+                )
-+            }
          }
-         if (!granted) {
-             TextButton(onClick = onOpen) {
+-        if (!granted) {
+-            TextButton(onClick = onOpen) {
 -                Text(stringResource(R.string.grant_action))
-+                Text(
-+                    stringResource(R.string.grant_action),
-+                    color = if (required) MaterialTheme.colorScheme.error
-+                    else MaterialTheme.colorScheme.primary,
-+                    maxLines = 1,
-+                )
-             }
-         }
+-            }
+-        }
++
++        Spacer(Modifier.height(8.dp))
      }
+ }
 diff --git a/app/src/main/java/com/notidoze/app/util/AppUtils.kt b/app/src/main/java/com/notidoze/app/util/AppUtils.kt
 index 672e879..795ceab 100644
 --- a/app/src/main/java/com/notidoze/app/util/AppUtils.kt
@@ -8825,7 +9567,7 @@ index 21a050b..6e5988c 100644
          android:textStyle="bold" />
  </LinearLayout>
 diff --git a/app/src/main/res/values-en/strings.xml b/app/src/main/res/values-en/strings.xml
-index 239c2bf..92a7095 100644
+index 239c2bf..ba86473 100644
 --- a/app/src/main/res/values-en/strings.xml
 +++ b/app/src/main/res/values-en/strings.xml
 @@ -3,14 +3,9 @@
@@ -8920,7 +9662,7 @@ index 239c2bf..92a7095 100644
      <string name="move_top">Move to top</string>
      <string name="move_up">Move up</string>
      <string name="move_down">Move down</string>
-@@ -346,11 +302,6 @@
+@@ -346,17 +302,13 @@
      <string name="fallback_burst_fmt">Burst guard: %1$s</string>
      <string name="on">On</string>
      <string name="off">Off</string>
@@ -8932,7 +9674,14 @@ index 239c2bf..92a7095 100644
      <string name="back">Back</string>
      <string name="settings_section_strategy">Interception strategy</string>
      <string name="settings_section_data">Data</string>
-@@ -374,18 +325,7 @@
+     <string name="settings_section_about">Diagnostics &amp; about</string>
+     <string name="about_version_fmt">NotiDoze %1$s</string>
+     <string name="about_gpl">GPLv3 open source; pass-through policy references the ReNotify project</string>
++    <string name="about_footer_fmt">NotiDoze %1$s · %2$s</string>
+     <string name="settings_section_perms">Permissions &amp; setup</string>
+     <string name="settings_section_display">Notification behavior</string>
+     <string name="settings_section_look">Appearance</string>
+@@ -374,18 +326,7 @@
      <string name="more_actions">More actions</string>
      <string name="open_failed">Cannot open this app</string>
      <string name="inbox_summary_fmt">%1$d napping · next wake %2$s</string>
@@ -8951,18 +9700,30 @@ index 239c2bf..92a7095 100644
      <string name="settings_section_nap">Napping</string>
      <string name="master_on_short">On</string>
      <string name="master_off_short">Paused</string>
-@@ -401,10 +341,6 @@
+@@ -399,16 +340,15 @@
+     <string name="inbox_swipe_hint">Swipe right to wake · left to dismiss</string>
+     <string name="master_off_title">Paused</string>
      <string name="master_off_hint">Turn the master switch on to start napping new notifications</string>
-     <string name="rules_subtitle_fmt">%1$d rules · first hit wins, long-press to reorder</string>
-     <string name="fallback_summary_fmt">When no rule matches: nap %1$s</string>
+-    <string name="rules_subtitle_fmt">%1$d rules · first hit wins, long-press to reorder</string>
+-    <string name="fallback_summary_fmt">When no rule matches: nap %1$s</string>
 -    <string name="stat_week_label">Last 7 days</string>
 -    <string name="stat_today_label">Today</string>
 -    <string name="action_ai_short">AI</string>
 -    <string name="ai_chat_action">AI chat</string>
++    <string name="rules_subtitle_fmt">%1$d rules · top-down, first match wins</string>
++    <string name="fallback_footer_fmt">No rule matched · nap %1$s</string>
++    <string name="hours_fmt">%1$d h</string>
++    <string name="messages_empty_desc">Received notifications are grouped here by app</string>
++    <string name="fallback_summary_fmt">Nap %1$s</string>
      <string name="inbox_wake_at">wake</string>
  
      <!-- Modes & messages -->
-@@ -452,8 +388,6 @@
+-    <string name="master_title">NotiDoze</string>
++    <string name="master_title">Master switch</string>
+     <string name="mode_nap">Nap</string>
+     <string name="mode_focus">Focus</string>
+     <string name="mode_pause">Pause</string>
+@@ -452,8 +392,6 @@
      <string name="action_discard_desc">Remove the notification: no alert, no nap, record kept in Messages</string>
      <string name="status_discarded">Dismissed</string>
      <string name="behavior_discard">Always dismiss</string>
@@ -8971,7 +9732,7 @@ index 239c2bf..92a7095 100644
      <string name="messages_title">Messages</string>
      <string name="messages_all_title">All messages</string>
      <string name="messages_empty">No messages yet</string>
-@@ -466,16 +400,7 @@
+@@ -466,16 +404,7 @@
      <string name="app_message_empty">No messages from this app yet</string>
  
      <!-- Analytics -->
@@ -8988,7 +9749,7 @@ index 239c2bf..92a7095 100644
      <!-- CSV export -->
      <string name="csv_header">Status,App,Package,Title,Text,Arrived,Planned wake,Woken at,Muted</string>
      <string name="status_napping">Napping</string>
-@@ -484,4 +409,83 @@
+@@ -484,4 +413,83 @@
      <string name="status_cancelled">Discarded</string>
      <string name="yes">Yes</string>
      <string name="no">No</string>
@@ -9106,7 +9867,7 @@ index ca77f4f..99ff829 100644
 +    <color name="widget_button_label">#FFFFFFFF</color>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 30bae0c..0efd3ca 100644
+index 30bae0c..3fedbe0 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -3,14 +3,9 @@
@@ -9201,7 +9962,7 @@ index 30bae0c..0efd3ca 100644
      <string name="move_top">置顶</string>
      <string name="move_up">上移</string>
      <string name="move_down">下移</string>
-@@ -346,11 +302,6 @@
+@@ -346,17 +302,13 @@
      <string name="fallback_burst_fmt">防轰炸：%1$s</string>
      <string name="on">开</string>
      <string name="off">关</string>
@@ -9213,7 +9974,14 @@ index 30bae0c..0efd3ca 100644
      <string name="back">返回</string>
      <string name="settings_section_strategy">拦截策略</string>
      <string name="settings_section_data">数据</string>
-@@ -374,18 +325,7 @@
+     <string name="settings_section_about">诊断与关于</string>
+     <string name="about_version_fmt">NotiDoze %1$s</string>
+     <string name="about_gpl">基于 GPLv3 开源；放行策略参考 ReNotify 项目</string>
++    <string name="about_footer_fmt">NotiDoze %1$s · %2$s</string>
+     <string name="settings_section_perms">权限与引导</string>
+     <string name="settings_section_display">通知表现</string>
+     <string name="settings_section_look">外观</string>
+@@ -374,18 +326,7 @@
      <string name="more_actions">更多操作</string>
      <string name="open_failed">无法打开该应用</string>
      <string name="inbox_summary_fmt">%1$d 条打盹中 · 最近 %2$s 叫醒</string>
@@ -9232,18 +10000,30 @@ index 30bae0c..0efd3ca 100644
      <string name="settings_section_nap">打盹参数</string>
      <string name="master_on_short">运行中</string>
      <string name="master_off_short">已停止</string>
-@@ -401,10 +341,6 @@
+@@ -399,16 +340,15 @@
+     <string name="inbox_swipe_hint">右滑叫醒 · 左滑清除</string>
+     <string name="master_off_title">已停止</string>
      <string name="master_off_hint">打开总开关后，新通知才会开始打盹</string>
-     <string name="rules_subtitle_fmt">共 %1$d 条 · 首条命中生效，长按可排序</string>
-     <string name="fallback_summary_fmt">未命中任何规则时：打盹 %1$s</string>
+-    <string name="rules_subtitle_fmt">共 %1$d 条 · 首条命中生效，长按可排序</string>
+-    <string name="fallback_summary_fmt">未命中任何规则时：打盹 %1$s</string>
 -    <string name="stat_week_label">近 7 日</string>
 -    <string name="stat_today_label">今日</string>
 -    <string name="action_ai_short">AI 判定</string>
 -    <string name="ai_chat_action">AI 对话</string>
++    <string name="rules_subtitle_fmt">共 %1$d 条规则 · 从上到下匹配，首条生效</string>
++    <string name="fallback_footer_fmt">未命中任何规则 · 打盹 %1$s</string>
++    <string name="hours_fmt">%1$d 小时</string>
++    <string name="messages_empty_desc">收到的通知会按应用汇总在这里</string>
++    <string name="fallback_summary_fmt">打盹 %1$s</string>
      <string name="inbox_wake_at">叫醒</string>
  
      <!-- 模式与消息页 -->
-@@ -452,8 +388,6 @@
+-    <string name="master_title">通知打盹</string>
++    <string name="master_title">总开关</string>
+     <string name="mode_nap">打盹</string>
+     <string name="mode_focus">专注</string>
+     <string name="mode_pause">暂停</string>
+@@ -452,8 +392,6 @@
      <string name="action_discard_desc">直接清除通知：不提醒、不打盹，仅保留在消息记录里</string>
      <string name="status_discarded">已清除</string>
      <string name="behavior_discard">直接清除</string>
@@ -9252,7 +10032,7 @@ index 30bae0c..0efd3ca 100644
      <string name="messages_title">消息</string>
      <string name="messages_all_title">全部消息</string>
      <string name="messages_empty">还没有出现过的消息</string>
-@@ -466,16 +400,7 @@
+@@ -466,16 +404,7 @@
      <string name="app_message_empty">该应用还没有消息</string>
  
      <!-- 分析 -->
@@ -9269,7 +10049,7 @@ index 30bae0c..0efd3ca 100644
      <!-- CSV 导出 -->
      <string name="csv_header">状态,应用,包名,标题,内容,送达时间,计划叫醒,实际叫醒,静音</string>
      <string name="status_napping">打盹中</string>
-@@ -484,4 +409,83 @@
+@@ -484,4 +413,83 @@
      <string name="status_cancelled">已撤回</string>
      <string name="yes">是</string>
      <string name="no">否</string>
