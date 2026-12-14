@@ -13,9 +13,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.notidoze.app.NotiDozeApp
 import com.notidoze.app.data.AppSettings
+import com.notidoze.app.release.ReleaseManager
 import com.notidoze.app.ui.theme.notidozeTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -34,6 +38,8 @@ class MainActivity : ComponentActivity() {
                     container.seedBuiltinRulesIfNeeded()
                     container.migrateLegacyKeywords()
                     container.purgeHistoryIfDue()
+                    // 启动补偿：叫醒逾期项并恢复闹钟（进程被系统回收后闹钟可能已丢失）
+                    ReleaseManager.onTrigger(this@MainActivity)
                     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
                             this@MainActivity, Manifest.permission.POST_NOTIFICATIONS
                         ) != PackageManager.PERMISSION_GRANTED
@@ -43,6 +49,14 @@ class MainActivity : ComponentActivity() {
                 }
                 MainScreen()
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 回到前台兜底重排闹钟：覆盖被系统清理、时间跳变等情况
+        lifecycleScope.launch(Dispatchers.IO) {
+            ReleaseManager.scheduleNext(this@MainActivity)
         }
     }
 }
