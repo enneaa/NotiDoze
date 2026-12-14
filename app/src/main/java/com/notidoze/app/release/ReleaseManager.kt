@@ -360,6 +360,8 @@ object ReleaseManager {
                 .setGroup(GROUP_KEY)
                 .setGroupSummary(true)
                 .setAutoCancel(true)
+                // 分组摘要也要可点击，否则逐条模式点摘要没有任何响应
+                .setContentIntent(defaultOpenIntent(context))
             nm.notify(SUMMARY_NOTIFY_ID, summary.build())
         }
     }

@@ -30,6 +30,10 @@ class NotiDozeTileService : TileService() {
         observeJob = scope.launch {
             container.settings.settings.collect { render(it) }
         }
+        // 冷启动补偿：磁贴首次展开时进程常是刚拉起的，顺带叫醒逾期项并重排闹钟
+        scope.launch(Dispatchers.IO) {
+            ReleaseManager.onTrigger(applicationContext)
+        }
     }
 
     override fun onStopListening() {
