@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.notidoze.app.application.port.SettingsPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -23,7 +24,7 @@ const val SESSION_FOCUS = 2
 /** 偏好快照定义在 domain 层，data 层保留别名以兼容既有调用点 */
 typealias AppSettings = com.notidoze.app.domain.model.AppSettings
 
-class SettingsRepository(private val context: Context) {
+class SettingsRepository(private val context: Context) : SettingsPort {
 
     private object Keys {
         val MASTER = booleanPreferencesKey("master_enabled")
@@ -56,7 +57,7 @@ class SettingsRepository(private val context: Context) {
         val BUILTIN_SEEDED = booleanPreferencesKey("builtin_seeded_v1")
     }
 
-    val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
+    override val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
         AppSettings(
             masterEnabled = p[Keys.MASTER] ?: true,
             placeholderEnabled = p[Keys.PLACEHOLDER] ?: true,
@@ -89,19 +90,25 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
-    suspend fun current(): AppSettings = settings.first()
+    override suspend fun current(): AppSettings = settings.first()
 
-    suspend fun setMasterEnabled(v: Boolean) = context.dataStore.edit { it[Keys.MASTER] = v }
+    override suspend fun setMasterEnabled(v: Boolean) {
+        context.dataStore.edit { it[Keys.MASTER] = v }
+    }
 
     suspend fun setPlaceholderEnabled(v: Boolean) = context.dataStore.edit { it[Keys.PLACEHOLDER] = v }
 
     /** 设置全局会话（暂停/专注）并刷新会话截止时间 */
-    suspend fun setSession(mode: Int, until: Long) = context.dataStore.edit {
-        it[Keys.SESSION_MODE] = mode
-        it[Keys.SESSION_UNTIL] = until
+    override suspend fun setSession(mode: Int, until: Long) {
+        context.dataStore.edit {
+            it[Keys.SESSION_MODE] = mode
+            it[Keys.SESSION_UNTIL] = until
+        }
     }
 
-    suspend fun clearSession() = setSession(SESSION_NONE, 0L)
+    override suspend fun clearSession() {
+        setSession(SESSION_NONE, 0L)
+    }
 
     suspend fun setDefaultInterval(min: Int) = context.dataStore.edit { it[Keys.INTERVAL] = min }
 

@@ -2,7 +2,7 @@ package com.notidoze.app.application
 
 import com.notidoze.app.application.port.DisplayPort
 import com.notidoze.app.application.port.NotificationRepository
-import com.notidoze.app.data.SettingsRepository
+import com.notidoze.app.application.port.SettingsPort
 import com.notidoze.app.domain.model.Session
 import com.notidoze.app.domain.model.SessionMode
 import com.notidoze.app.domain.session.SessionEffect
@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
  * 状态机只输出 effects，实际副作用（清队列、重锚、重排闹钟、刷新展示）在这里执行。
  */
 class SessionCoordinator(
-    private val settings: SettingsRepository,
+    private val settings: SettingsPort,
     private val notifications: NotificationRepository,
     private val wakeUp: WakeUpCoordinator,
     private val display: DisplayPort,

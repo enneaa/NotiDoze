@@ -759,9 +759,10 @@ private fun HistoryDetailDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (item.matchedRuleId > 0) {
+                val ruleOrdinal = rememberMatchedRuleOrdinal(item.matchedRuleId)
+                if (ruleOrdinal > 0) {
                     Text(
-                        stringResource(R.string.detail_matched_rule_fmt, item.matchedRuleId),
+                        stringResource(R.string.detail_matched_rule_fmt, ruleOrdinal),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

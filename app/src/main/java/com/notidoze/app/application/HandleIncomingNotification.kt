@@ -4,7 +4,7 @@ import com.notidoze.app.application.port.DecisionPort
 import com.notidoze.app.application.port.IntentMemorizer
 import com.notidoze.app.application.port.NotificationCanceller
 import com.notidoze.app.application.port.NotificationRepository
-import com.notidoze.app.data.SettingsRepository
+import com.notidoze.app.application.port.SettingsPort
 import com.notidoze.app.domain.model.ActionType
 import com.notidoze.app.domain.model.NotificationRecord
 import com.notidoze.app.domain.model.NotificationSnapshot
@@ -18,7 +18,7 @@ import com.notidoze.app.util.DecisionLog
  */
 class HandleIncomingNotification(
     private val decisions: DecisionPort,
-    private val settings: SettingsRepository,
+    private val settings: SettingsPort,
     private val notifications: NotificationRepository,
     private val wakeUp: WakeUpCoordinator,
     private val intents: IntentMemorizer,

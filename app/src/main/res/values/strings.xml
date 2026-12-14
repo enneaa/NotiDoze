@@ -228,7 +228,7 @@
     <string name="reason_rule_app">应用默认行为</string>
     <string name="reason_discard">通知已被清除</string>
     <string name="reason_line_fmt">原因：%1$s</string>
-    <string name="detail_matched_rule_fmt">命中规则 #%1$d</string>
+    <string name="detail_matched_rule_fmt">命中规则：第 %1$d 条</string>
     <string name="reason_master_off">打盹总闸已关闭</string>
     <string name="reason_paused">打盹已暂停</string>
     <string name="reason_system">系统或常驻通知，不拦截</string>

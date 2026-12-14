@@ -6,8 +6,8 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.notidoze.app.R
+import com.notidoze.app.application.port.SettingsPort
 import com.notidoze.app.application.port.WakeUpPresenter
-import com.notidoze.app.data.SettingsRepository
 import com.notidoze.app.domain.model.ReleaseBatch
 import com.notidoze.app.platform.NotificationActions
 import com.notidoze.app.util.AppUtils
@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
 class AndroidWakeUpPresenter(
     context: Context,
     private val intents: PendingIntentCache,
-    private val settings: SettingsRepository,
+    private val settings: SettingsPort,
 ) : WakeUpPresenter {
 
     private val context = context.applicationContext
@@ -108,6 +108,8 @@ class AndroidWakeUpPresenter(
                 .setGroup(GROUP_KEY)
                 .setGroupSummary(true)
                 .setAutoCancel(true)
+                // 分组摘要只是容器：复用固定 id，重复叫醒不二次响铃
+                .setOnlyAlertOnce(true)
                 // 分组摘要也要可点击，否则逐条模式点摘要没有任何响应
                 .setContentIntent(defaultOpenIntent())
             nm.notify(SUMMARY_NOTIFY_ID, summary.build())

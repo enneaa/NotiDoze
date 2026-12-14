@@ -4,8 +4,8 @@ import com.notidoze.app.application.port.AlarmScheduler
 import com.notidoze.app.application.port.DisplayPort
 import com.notidoze.app.application.port.IntentMemorizer
 import com.notidoze.app.application.port.NotificationRepository
+import com.notidoze.app.application.port.SettingsPort
 import com.notidoze.app.application.port.WakeUpPresenter
-import com.notidoze.app.data.SettingsRepository
 import com.notidoze.app.domain.model.NotificationRecord
 import com.notidoze.app.domain.model.ReleaseBatch
 import com.notidoze.app.domain.model.RecordStatus
@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class WakeUpCoordinator(
     private val notifications: NotificationRepository,
-    private val settings: SettingsRepository,
+    private val settings: SettingsPort,
     private val presenter: WakeUpPresenter,
     private val alarms: AlarmScheduler,
     private val display: DisplayPort,

@@ -228,7 +228,7 @@
     <string name="reason_rule_app">App default behavior</string>
     <string name="reason_discard">Notification was dismissed</string>
     <string name="reason_line_fmt">Reason: %1$s</string>
-    <string name="detail_matched_rule_fmt">Matched rule #%1$d</string>
+    <string name="detail_matched_rule_fmt">Matched rule: #%1$d in the list</string>
     <string name="reason_master_off">Master switch is off</string>
     <string name="reason_paused">Napping is paused</string>
     <string name="reason_system">System or ongoing notification, not intercepted</string>

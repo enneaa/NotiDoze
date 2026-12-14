@@ -84,6 +84,9 @@ interface RuleRepository {
 
     suspend fun appDefaultFor(packageName: String): RuleDraft?
 
+    /** 命中规则在规则列表中的序号（1 起；规则已被删除返回 0），用于详情展示，避免暴露数据库 id */
+    suspend fun ordinalOf(id: Long): Int
+
     suspend fun save(draft: RuleDraft): Long
 
     suspend fun saveAll(drafts: List<RuleDraft>)
@@ -177,4 +180,20 @@ data class PermissionSnapshot(
 
 interface PermissionGateway {
     fun snapshot(): PermissionSnapshot
+}
+
+/**
+ * 设置读写端口：application 只依赖该接口，DataStore 实现放在 data 层。
+ * 只暴露用例真正需要的读写面，选项级 setter 仍留在 data 实现上。
+ */
+interface SettingsPort {
+    val settings: Flow<AppSettings>
+
+    suspend fun current(): AppSettings
+
+    suspend fun setMasterEnabled(v: Boolean)
+
+    suspend fun setSession(mode: Int, until: Long)
+
+    suspend fun clearSession()
 }

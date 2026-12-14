@@ -36,6 +36,12 @@ class RoomRuleRepository(database: AppDatabase) : RuleRepository {
     override suspend fun appDefaultFor(packageName: String): RuleDraft? =
         dao.appDefaultFor(packageName)?.toDraft()
 
+    override suspend fun ordinalOf(id: Long): Int {
+        if (id <= 0) return 0
+        val index = dao.all().indexOfFirst { it.id == id }
+        return if (index < 0) 0 else index + 1
+    }
+
     override suspend fun save(draft: RuleDraft): Long {
         val id = dao.put(draft.toEntity())
         invalidate()
