@@ -275,7 +275,6 @@
     <string name="window_global_desc">Follows the global "Napping hours" on Home; a custom or inverse window on this rule takes precedence</string>
     <string name="rule_new">New rule</string>
     <string name="rule_edit">Edit rule</string>
-    <string name="rule_order_hint">Rules match top-down; the first hit wins, otherwise global fallback applies</string>
     <string name="rules_empty">No rules yet. A rule decides which notifications pass, get muted, or nap — scope by apps, match keywords, restrict to hours. Tap "New rule" to start</string>
     <string name="rule_action_fmt">→ %1$s</string>
     <string name="keyword_chip_fmt">contains \"%1$s\"</string>
@@ -306,14 +305,11 @@
     <string name="settings_section_strategy">Interception strategy</string>
     <string name="settings_section_data">Data</string>
     <string name="settings_section_about">Diagnostics &amp; about</string>
-    <string name="about_version_fmt">NotiDoze %1$s</string>
     <string name="about_gpl">GPLv3 open source; pass-through policy references the ReNotify project</string>
     <string name="about_footer_fmt">NotiDoze %1$s · %2$s</string>
     <string name="settings_section_perms">Permissions &amp; setup</string>
     <string name="settings_section_display">Notification behavior</string>
     <string name="settings_section_look">Appearance</string>
-    <string name="perms_card_title">Required permissions</string>
-    <string name="perms_card_desc">Notification access listens to notifications; exact alarms wake on time; battery exemption keeps the background alive</string>
     <string name="perm_listener">Notification access</string>
     <string name="perm_alarm">Exact alarms</string>
     <string name="perm_calendar">Calendar access</string>
@@ -344,7 +340,6 @@
     <string name="fallback_footer_fmt">No rule matched · nap %1$s</string>
     <string name="hours_fmt">%1$d h</string>
     <string name="messages_empty_desc">Received notifications are grouped here by app</string>
-    <string name="fallback_summary_fmt">Nap %1$s</string>
     <string name="inbox_wake_at">wake</string>
 
     <!-- Modes & messages -->

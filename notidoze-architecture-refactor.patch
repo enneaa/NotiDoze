@@ -4862,10 +4862,10 @@ index 4c33afa..681e130 100644
 +}
 diff --git a/app/src/main/java/com/notidoze/app/ui/Design.kt b/app/src/main/java/com/notidoze/app/ui/Design.kt
 new file mode 100644
-index 0000000..989ff4e
+index 0000000..27721de
 --- /dev/null
 +++ b/app/src/main/java/com/notidoze/app/ui/Design.kt
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,294 @@
 +package com.notidoze.app.ui
 +
 +import androidx.compose.foundation.BorderStroke
@@ -4901,6 +4901,8 @@ index 0000000..989ff4e
 +import androidx.compose.ui.graphics.Color
 +import androidx.compose.ui.graphics.vector.ImageVector
 +import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.stateDescription
 +import androidx.compose.ui.text.style.TextOverflow
 +import androidx.compose.ui.unit.dp
 +import com.notidoze.app.R
@@ -5051,10 +5053,27 @@ index 0000000..989ff4e
 +        granted == false && !optional -> MaterialTheme.colorScheme.error
 +        else -> MaterialTheme.colorScheme.onSurfaceVariant
 +    }
++    // 读屏播报「必需/可选 · 已开启/未开启」，与权限行语义保持一致
++    val stateDesc = if (granted != null) {
++        stringResource(
++            R.string.dot_fmt,
++            stringResource(
++                if (optional) R.string.perm_optional_label else R.string.perm_required_label
++            ),
++            stringResource(if (granted) R.string.perm_state_on else R.string.perm_state_off),
++        )
++    } else null
 +    Row(
 +        Modifier
 +            .fillMaxWidth()
 +            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
++            .then(
++                if (stateDesc != null) {
++                    Modifier.semantics(mergeDescendants = true) {
++                        stateDescription = stateDesc
++                    }
++                } else Modifier
++            )
 +            .heightIn(min = Ui.RowMinHeight)
 +            .padding(horizontal = 16.dp, vertical = 10.dp),
 +        verticalAlignment = Alignment.CenterVertically,
@@ -6345,7 +6364,7 @@ index 0000000..b891b81
 +    return "notidoze-${fmt.format(Date())}.csv"
 +}
 diff --git a/app/src/main/java/com/notidoze/app/ui/HomeScreen.kt b/app/src/main/java/com/notidoze/app/ui/HomeScreen.kt
-index 728488b..29e11ad 100644
+index 728488b..b0120f2 100644
 --- a/app/src/main/java/com/notidoze/app/ui/HomeScreen.kt
 +++ b/app/src/main/java/com/notidoze/app/ui/HomeScreen.kt
 @@ -7,6 +7,7 @@ import android.provider.Settings
@@ -6373,7 +6392,7 @@ index 728488b..29e11ad 100644
  import androidx.compose.foundation.shape.RoundedCornerShape
  import androidx.compose.foundation.verticalScroll
  import androidx.compose.material.icons.Icons
-@@ -35,14 +37,18 @@ import androidx.compose.material.icons.filled.Check
+@@ -35,14 +37,17 @@ import androidx.compose.material.icons.filled.Check
  import androidx.compose.material.icons.filled.Delete
  import androidx.compose.material.icons.filled.ExpandLess
  import androidx.compose.material.icons.filled.ExpandMore
@@ -6386,13 +6405,13 @@ index 728488b..29e11ad 100644
 +import androidx.compose.material3.DropdownMenu
 +import androidx.compose.material3.DropdownMenuItem
  import androidx.compose.material3.ExperimentalMaterial3Api
- import androidx.compose.material3.FilterChip
+-import androidx.compose.material3.FilterChip
  import androidx.compose.material3.Icon
 +import androidx.compose.material3.IconButton
  import androidx.compose.material3.MaterialTheme
  import androidx.compose.material3.SegmentedButton
  import androidx.compose.material3.SegmentedButtonDefaults
-@@ -76,6 +82,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+@@ -76,6 +81,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
  import androidx.compose.ui.platform.LocalContext
  import androidx.compose.ui.platform.LocalHapticFeedback
  import androidx.compose.ui.res.stringResource
@@ -6402,7 +6421,7 @@ index 728488b..29e11ad 100644
  import androidx.compose.ui.text.font.FontWeight
  import androidx.compose.ui.text.style.TextAlign
  import androidx.compose.ui.text.style.TextOverflow
-@@ -87,17 +96,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
+@@ -87,17 +95,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
  import com.notidoze.app.NotiDozeApp
  import com.notidoze.app.R
  import com.notidoze.app.data.AppSettings
@@ -6424,7 +6443,7 @@ index 728488b..29e11ad 100644
  
  /** 三种模式：打盹 / 专注 / 暂停 */
  private const val MODE_NAP = 0
-@@ -105,23 +113,25 @@ private const val MODE_FOCUS = 1
+@@ -105,23 +112,25 @@ private const val MODE_FOCUS = 1
  private const val MODE_PAUSE = 2
  
  /**
@@ -6454,7 +6473,7 @@ index 728488b..29e11ad 100644
  
      var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
      LaunchedEffect(Unit) {
-@@ -140,16 +150,14 @@ fun HomeScreen(
+@@ -140,16 +149,14 @@ fun HomeScreen(
          lifecycleOwner.lifecycle.addObserver(observer)
          onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
      }
@@ -6479,7 +6498,7 @@ index 728488b..29e11ad 100644
      val notifPermLauncher = rememberLauncherForActivityResult(
          ActivityResultContracts.RequestPermission()
      ) { resumeTick++ }
-@@ -161,8 +169,7 @@ fun HomeScreen(
+@@ -161,8 +168,7 @@ fun HomeScreen(
      }
      var durationMin by rememberSaveable { mutableIntStateOf(60) }
  
@@ -6489,7 +6508,7 @@ index 728488b..29e11ad 100644
  
      fun safeStart(intent: android.content.Intent?) {
          try {
-@@ -171,8 +178,72 @@ fun HomeScreen(
+@@ -171,8 +177,72 @@ fun HomeScreen(
          }
      }
  
@@ -6563,7 +6582,7 @@ index 728488b..29e11ad 100644
      if (clearConfirm) {
          AlertDialog(
              onDismissRequest = { clearConfirm = false },
-@@ -181,8 +252,14 @@ fun HomeScreen(
+@@ -181,8 +251,14 @@ fun HomeScreen(
              confirmButton = {
                  TextButton(onClick = {
                      clearConfirm = false
@@ -6580,7 +6599,7 @@ index 728488b..29e11ad 100644
              },
              dismissButton = {
                  TextButton(onClick = { clearConfirm = false }) {
-@@ -191,6 +268,7 @@ fun HomeScreen(
+@@ -191,6 +267,7 @@ fun HomeScreen(
              },
          )
      }
@@ -6588,7 +6607,7 @@ index 728488b..29e11ad 100644
      detail?.let { n ->
          AlertDialog(
              onDismissRequest = { detail = null },
-@@ -220,6 +298,14 @@ fun HomeScreen(
+@@ -220,6 +297,14 @@ fun HomeScreen(
                              color = MaterialTheme.colorScheme.onSurfaceVariant,
                          )
                      }
@@ -6603,7 +6622,7 @@ index 728488b..29e11ad 100644
                  }
              },
              confirmButton = {
-@@ -237,39 +323,138 @@ fun HomeScreen(
+@@ -237,39 +322,138 @@ fun HomeScreen(
                          AppUtils.openNotification(context, item.key, item.packageName)
                      }) { Text(stringResource(R.string.open)) }
                      TextButton(onClick = {
@@ -6758,7 +6777,7 @@ index 728488b..29e11ad 100644
          Row(verticalAlignment = Alignment.CenterVertically) {
              Column(Modifier.weight(1f)) {
                  Text(
-@@ -280,51 +465,63 @@ fun HomeScreen(
+@@ -280,51 +464,63 @@ fun HomeScreen(
                  if (pending.isNotEmpty()) {
                      val next = pending.minOf { it.releaseAt }
                      Text(
@@ -6855,7 +6874,7 @@ index 728488b..29e11ad 100644
          } else {
              pending.forEach { item ->
                  key(item.id) {
-@@ -334,13 +531,12 @@ fun HomeScreen(
+@@ -334,13 +530,12 @@ fun HomeScreen(
                          onRelease = {
                              scope.launch { ReleaseManager.releaseNow(context, listOf(item.id)) }
                          },
@@ -6871,7 +6890,7 @@ index 728488b..29e11ad 100644
  
          // ── 消息 ──
          MessagesStrip(
-@@ -349,125 +545,323 @@ fun HomeScreen(
+@@ -349,125 +544,323 @@ fun HomeScreen(
              onOpenApp = onOpenApp,
          )
  
@@ -7297,7 +7316,7 @@ index 728488b..29e11ad 100644
      }
  }
  
-@@ -485,18 +879,11 @@ private fun MessagesStrip(
+@@ -485,18 +878,11 @@ private fun MessagesStrip(
              fontWeight = FontWeight.SemiBold,
          )
          if (apps.isEmpty()) {
@@ -7321,7 +7340,7 @@ index 728488b..29e11ad 100644
          } else {
              LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                  item(key = "__all__") {
-@@ -591,7 +978,7 @@ private fun BoxScope.CountBadge(count: Int, highlight: Boolean) {
+@@ -591,7 +977,7 @@ private fun BoxScope.CountBadge(count: Int, highlight: Boolean) {
              .padding(horizontal = 5.dp, vertical = 1.dp),
      ) {
          Text(
@@ -7330,7 +7349,7 @@ index 728488b..29e11ad 100644
              style = MaterialTheme.typography.labelSmall,
              color = if (highlight) MaterialTheme.colorScheme.onPrimary
              else MaterialTheme.colorScheme.onSurfaceVariant,
-@@ -607,6 +994,7 @@ private fun AdvancedSection() {
+@@ -607,6 +993,7 @@ private fun AdvancedSection() {
          Row(
              Modifier
                  .fillMaxWidth()
@@ -7338,7 +7357,7 @@ index 728488b..29e11ad 100644
                  .clip(RoundedCornerShape(12.dp))
                  .clickable { open = !open }
                  .padding(horizontal = 4.dp, vertical = 8.dp),
-@@ -630,68 +1018,19 @@ private fun AdvancedSection() {
+@@ -630,68 +1017,19 @@ private fun AdvancedSection() {
      }
  }
  
@@ -7411,7 +7430,7 @@ index 728488b..29e11ad 100644
      val dismissState = rememberSwipeToDismissBoxState(
          confirmValueChange = { value ->
              when (value) {
-@@ -718,13 +1057,13 @@ private fun NappingRow(
+@@ -718,13 +1056,13 @@ private fun NappingRow(
                  SwipeToDismissBoxValue.StartToEnd -> SwipeHint(
                      color = releaseColor,
                      icon = Icons.Filled.Check,
@@ -7427,7 +7446,7 @@ index 728488b..29e11ad 100644
                      alignment = Alignment.CenterEnd,
                      contentColor = MaterialTheme.colorScheme.onErrorContainer,
                  )
-@@ -734,6 +1073,19 @@ private fun NappingRow(
+@@ -734,6 +1072,19 @@ private fun NappingRow(
      ) {
          Card(
              onClick = onOpen,
@@ -7447,7 +7466,7 @@ index 728488b..29e11ad 100644
              colors = CardDefaults.cardColors(
                  containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
              ),
-@@ -757,7 +1109,7 @@ private fun NappingRow(
+@@ -757,7 +1108,7 @@ private fun NappingRow(
                              modifier = Modifier.weight(1f, fill = false),
                          )
                          Text(
@@ -7456,7 +7475,7 @@ index 728488b..29e11ad 100644
                              style = MaterialTheme.typography.labelSmall,
                              color = MaterialTheme.colorScheme.onSurfaceVariant,
                              maxLines = 1,
-@@ -777,7 +1129,7 @@ private fun NappingRow(
+@@ -777,7 +1128,7 @@ private fun NappingRow(
                  }
                  Column(horizontalAlignment = Alignment.End) {
                      Text(
@@ -7465,7 +7484,7 @@ index 728488b..29e11ad 100644
                          style = MaterialTheme.typography.labelMedium,
                          color = MaterialTheme.colorScheme.primary,
                      )
-@@ -817,5 +1169,3 @@ private fun SwipeHint(
+@@ -817,5 +1168,3 @@ private fun SwipeHint(
          }
      }
  }
@@ -7783,10 +7802,10 @@ index 32d7dbc..b275d92 100644
 +@Composable
 +private fun fmtTime(ts: Long): String = TimeFmt.clock(LocalContext.current, ts)
 diff --git a/app/src/main/java/com/notidoze/app/ui/RulesScreen.kt b/app/src/main/java/com/notidoze/app/ui/RulesScreen.kt
-index fce9d5b..2f5c91c 100644
+index fce9d5b..6342ee1 100644
 --- a/app/src/main/java/com/notidoze/app/ui/RulesScreen.kt
 +++ b/app/src/main/java/com/notidoze/app/ui/RulesScreen.kt
-@@ -4,24 +4,36 @@ import android.Manifest
+@@ -4,24 +4,34 @@ import android.Manifest
  import android.app.Notification
  import androidx.activity.compose.rememberLauncherForActivityResult
  import androidx.activity.result.contract.ActivityResultContracts
@@ -7799,9 +7818,9 @@ index fce9d5b..2f5c91c 100644
  import androidx.compose.foundation.layout.Arrangement
  import androidx.compose.foundation.layout.Box
  import androidx.compose.foundation.layout.Column
+-import androidx.compose.foundation.layout.PaddingValues
 +import androidx.compose.foundation.layout.ExperimentalLayoutApi
 +import androidx.compose.foundation.layout.FlowRow
- import androidx.compose.foundation.layout.PaddingValues
  import androidx.compose.foundation.layout.Row
  import androidx.compose.foundation.layout.Spacer
  import androidx.compose.foundation.layout.fillMaxWidth
@@ -7811,7 +7830,6 @@ index fce9d5b..2f5c91c 100644
  import androidx.compose.foundation.layout.navigationBarsPadding
  import androidx.compose.foundation.layout.padding
  import androidx.compose.foundation.layout.size
-+import androidx.compose.foundation.layout.widthIn
  import androidx.compose.foundation.rememberScrollState
 +import androidx.compose.foundation.selection.selectable
 +import androidx.compose.foundation.shape.CircleShape
@@ -7823,7 +7841,7 @@ index fce9d5b..2f5c91c 100644
  import androidx.compose.material3.AlertDialog
  import androidx.compose.material3.Button
  import androidx.compose.material3.Card
-@@ -33,21 +45,23 @@ import androidx.compose.material3.FilledTonalButton
+@@ -33,21 +43,23 @@ import androidx.compose.material3.FilledTonalButton
  import androidx.compose.material3.FilterChip
  import androidx.compose.material3.HorizontalDivider
  import androidx.compose.material3.Icon
@@ -7850,7 +7868,7 @@ index fce9d5b..2f5c91c 100644
  import androidx.compose.runtime.mutableIntStateOf
  import androidx.compose.runtime.mutableLongStateOf
  import androidx.compose.runtime.mutableStateOf
-@@ -56,11 +70,20 @@ import androidx.compose.runtime.rememberCoroutineScope
+@@ -56,11 +68,20 @@ import androidx.compose.runtime.rememberCoroutineScope
  import androidx.compose.runtime.setValue
  import androidx.compose.ui.Alignment
  import androidx.compose.ui.Modifier
@@ -7871,7 +7889,7 @@ index fce9d5b..2f5c91c 100644
  import com.notidoze.app.NotiDozeApp
  import com.notidoze.app.R
  import com.notidoze.app.data.ACTION_DISCARD
-@@ -68,7 +91,6 @@ import com.notidoze.app.data.ACTION_MUTE
+@@ -68,7 +89,6 @@ import com.notidoze.app.data.ACTION_MUTE
  import com.notidoze.app.data.ACTION_NAP
  import com.notidoze.app.data.ACTION_PASS
  import com.notidoze.app.data.AppSettings
@@ -7879,7 +7897,7 @@ index fce9d5b..2f5c91c 100644
  import com.notidoze.app.data.SYSCOND_BURST
  import com.notidoze.app.data.SYSCOND_CALENDAR
  import com.notidoze.app.data.SYSCOND_DND
-@@ -79,6 +101,8 @@ import com.notidoze.app.data.SYSCOND_SCREEN_ON
+@@ -79,6 +99,8 @@ import com.notidoze.app.data.SYSCOND_SCREEN_ON
  import com.notidoze.app.data.WINDOW_ALL_DAY
  import com.notidoze.app.data.WINDOW_CUSTOM
  import com.notidoze.app.data.WINDOW_INVERSE
@@ -7888,7 +7906,7 @@ index fce9d5b..2f5c91c 100644
  import kotlinx.coroutines.launch
  
  /** 规则区：内置规则（时段/防轰炸/联动）+ 自定义规则 */
-@@ -88,13 +112,21 @@ fun RulesSection() {
+@@ -88,13 +110,21 @@ fun RulesSection() {
      val context = LocalContext.current
      val container = (context.applicationContext as NotiDozeApp).container
      val scope = rememberCoroutineScope()
@@ -7914,7 +7932,7 @@ index fce9d5b..2f5c91c 100644
  
      deleteTarget?.let { target ->
          AlertDialog(
-@@ -103,7 +135,7 @@ fun RulesSection() {
+@@ -103,7 +133,7 @@ fun RulesSection() {
              text = { Text(stringResource(R.string.rule_delete_confirm_text)) },
              confirmButton = {
                  TextButton(onClick = {
@@ -7923,7 +7941,7 @@ index fce9d5b..2f5c91c 100644
                      deleteTarget = null
                  }) { Text(stringResource(R.string.delete)) }
              },
-@@ -120,12 +152,12 @@ fun RulesSection() {
+@@ -120,12 +150,12 @@ fun RulesSection() {
              initial = current,
              onDismiss = { editing = null },
              onSave = { rule ->
@@ -7938,7 +7956,7 @@ index fce9d5b..2f5c91c 100644
                  }
                  editing = null
              },
-@@ -150,25 +182,28 @@ fun RulesSection() {
+@@ -150,25 +180,28 @@ fun RulesSection() {
                          stringResource(R.string.rules_subtitle_fmt, rules.size),
                          style = MaterialTheme.typography.bodySmall,
                          color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -7970,7 +7988,7 @@ index fce9d5b..2f5c91c 100644
                  colors = CardDefaults.cardColors(
                      containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                  ),
-@@ -181,57 +216,62 @@ fun RulesSection() {
+@@ -181,57 +214,62 @@ fun RulesSection() {
                  )
              }
          } else {
@@ -8069,7 +8087,7 @@ index fce9d5b..2f5c91c 100644
  ) {
      val index = rules.indexOfFirst { it.id == rule.id }
      if (index < 0) return
-@@ -253,7 +293,8 @@ private fun moveRule(
+@@ -253,7 +291,8 @@ private fun moveRule(
  @OptIn(ExperimentalFoundationApi::class)
  @Composable
  private fun RuleItem(
@@ -8079,7 +8097,7 @@ index fce9d5b..2f5c91c 100644
      onClick: () -> Unit,
      onToggle: (Boolean) -> Unit,
      onDelete: () -> Unit,
-@@ -261,60 +302,156 @@ private fun RuleItem(
+@@ -261,60 +300,156 @@ private fun RuleItem(
  ) {
      var menuOpen by remember { mutableStateOf(false) }
      val actionColor = when (rule.action) {
@@ -8273,7 +8291,7 @@ index fce9d5b..2f5c91c 100644
  
  @Composable
  private fun categoryLabel(cat: String): String? = when (cat) {
-@@ -341,7 +478,7 @@ private fun systemLabel(cond: Int): String? = when (cond) {
+@@ -341,7 +476,7 @@ private fun systemLabel(cond: Int): String? = when (cond) {
  }
  
  @Composable
@@ -8282,7 +8300,7 @@ index fce9d5b..2f5c91c 100644
      val parts = mutableListOf<String>()
      parts += if (rule.packages.isBlank()) stringResource(R.string.scope_all_apps)
      else {
-@@ -353,6 +490,18 @@ private fun ruleConditionText(rule: RuleEntity): String {
+@@ -353,6 +488,18 @@ private fun ruleConditionText(rule: RuleEntity): String {
          .takeIf { it.isNotEmpty() }
          ?.let { parts += it.joinToString("/") }
      systemLabel(rule.systemCondition)?.let { parts += it }
@@ -8301,7 +8319,7 @@ index fce9d5b..2f5c91c 100644
      if (rule.systemCondition == SYSCOND_BURST) {
          parts += stringResource(
              R.string.burst_detail_fmt,
-@@ -360,22 +509,27 @@ private fun ruleConditionText(rule: RuleEntity): String {
+@@ -360,22 +507,27 @@ private fun ruleConditionText(rule: RuleEntity): String {
              rule.burstCount ?: 5,
          )
      }
@@ -8336,7 +8354,7 @@ index fce9d5b..2f5c91c 100644
      ACTION_PASS -> stringResource(R.string.rule_pass)
      ACTION_MUTE -> stringResource(R.string.rule_mute)
      ACTION_DISCARD -> stringResource(R.string.action_discard)
-@@ -388,12 +542,12 @@ private fun ruleActionText(rule: RuleEntity): String = when (rule.action) {
+@@ -388,12 +540,12 @@ private fun ruleActionText(rule: RuleEntity): String = when (rule.action) {
  }
  
  /** 规则编辑面板 */
@@ -8352,7 +8370,7 @@ index fce9d5b..2f5c91c 100644
      onDelete: () -> Unit,
  ) {
      var action by remember { mutableIntStateOf(initial.action) }
-@@ -411,10 +565,66 @@ private fun RuleEditSheet(
+@@ -411,10 +563,66 @@ private fun RuleEditSheet(
      var windowEnd by remember { mutableLongStateOf((initial.windowEndMin ?: (18 * 60)).toLong()) }
      var appPickerOpen by remember { mutableStateOf(false) }
      var windowPickerTarget by remember { mutableStateOf<String?>(null) }
@@ -8420,7 +8438,7 @@ index fce9d5b..2f5c91c 100644
  
      if (appPickerOpen) {
          AppPickerDialog(
-@@ -465,7 +675,6 @@ private fun RuleEditSheet(
+@@ -465,7 +673,6 @@ private fun RuleEditSheet(
              Modifier
                  .fillMaxWidth()
                  .verticalScroll(rememberScrollState())
@@ -8428,7 +8446,7 @@ index fce9d5b..2f5c91c 100644
                  .padding(horizontal = 20.dp)
                  .padding(bottom = 24.dp),
              verticalArrangement = Arrangement.spacedBy(18.dp),
-@@ -492,44 +701,58 @@ private fun RuleEditSheet(
+@@ -492,44 +699,58 @@ private fun RuleEditSheet(
                  windowEndMin = windowEnd.toInt(),
              )
              Text(
@@ -8513,7 +8531,7 @@ index fce9d5b..2f5c91c 100644
              }
  
              // 应用范围
-@@ -557,34 +780,66 @@ private fun RuleEditSheet(
+@@ -557,34 +778,66 @@ private fun RuleEditSheet(
                  }
              }
  
@@ -8595,7 +8613,7 @@ index fce9d5b..2f5c91c 100644
              }
  
              // 系统状态
-@@ -609,7 +864,7 @@ private fun RuleEditSheet(
+@@ -609,7 +862,7 @@ private fun RuleEditSheet(
                              onClick = {
                                  systemCondition = value
                                  if (value == SYSCOND_CALENDAR &&
@@ -8604,7 +8622,7 @@ index fce9d5b..2f5c91c 100644
                                  ) {
                                      calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR)
                                  }
-@@ -619,30 +874,21 @@ private fun RuleEditSheet(
+@@ -619,30 +872,21 @@ private fun RuleEditSheet(
                      }
                  }
                  if (systemCondition == SYSCOND_BURST) {
@@ -8650,7 +8668,7 @@ index fce9d5b..2f5c91c 100644
                  }
              }
  
-@@ -687,6 +933,8 @@ private fun RuleEditSheet(
+@@ -687,6 +931,8 @@ private fun RuleEditSheet(
              // 时段
              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                  EditorLabel(stringResource(R.string.window_label))
@@ -8659,7 +8677,7 @@ index fce9d5b..2f5c91c 100644
                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                      FilterChip(
                          selected = windowMode == WINDOW_ALL_DAY,
-@@ -696,12 +944,26 @@ private fun RuleEditSheet(
+@@ -696,12 +942,26 @@ private fun RuleEditSheet(
                      FilterChip(
                          selected = windowMode == WINDOW_CUSTOM,
                          onClick = { windowMode = WINDOW_CUSTOM },
@@ -8688,7 +8706,23 @@ index fce9d5b..2f5c91c 100644
                      )
                  }
                  if (windowMode != WINDOW_ALL_DAY) {
-@@ -740,37 +1002,30 @@ private fun RuleEditSheet(
+@@ -733,44 +993,45 @@ private fun RuleEditSheet(
+                             FilterChip(
+                                 selected = interval == m,
+                                 onClick = { interval = m },
+-                                label = { Text(stringResource(R.string.minutes_fmt, m)) },
++                                label = {
++                                    Text(
++                                        stringResource(
++                                            if (m >= 120) R.string.hours_fmt
++                                            else R.string.minutes_fmt,
++                                            if (m >= 120) m / 60 else m,
++                                        )
++                                    )
++                                },
+                             )
+                         }
+                     }
                  }
              }
  
@@ -8749,7 +8783,7 @@ index fce9d5b..2f5c91c 100644
                  }
              }
  
-@@ -779,6 +1034,34 @@ private fun RuleEditSheet(
+@@ -779,6 +1040,34 @@ private fun RuleEditSheet(
      }
  }
  
@@ -9567,7 +9601,7 @@ index 21a050b..6e5988c 100644
          android:textStyle="bold" />
  </LinearLayout>
 diff --git a/app/src/main/res/values-en/strings.xml b/app/src/main/res/values-en/strings.xml
-index 239c2bf..ba86473 100644
+index 239c2bf..8ac0481 100644
 --- a/app/src/main/res/values-en/strings.xml
 +++ b/app/src/main/res/values-en/strings.xml
 @@ -3,14 +3,9 @@
@@ -9644,7 +9678,7 @@ index 239c2bf..ba86473 100644
      <string name="reason_master_off">Master switch is off</string>
      <string name="reason_paused">Napping is paused</string>
      <string name="reason_system">System or ongoing notification, not intercepted</string>
-@@ -313,9 +273,6 @@
+@@ -313,12 +273,8 @@
      <string name="app_keyword_add">Add keyword rule</string>
      <string name="kw_rule_disabled">Disabled</string>
      <string name="window_global_desc">Follows the global "Napping hours" on Home; a custom or inverse window on this rule takes precedence</string>
@@ -9653,8 +9687,11 @@ index 239c2bf..ba86473 100644
 -    <string name="diag_ai">AI importance judge</string>
      <string name="rule_new">New rule</string>
      <string name="rule_edit">Edit rule</string>
-     <string name="rule_order_hint">Rules match top-down; the first hit wins, otherwise global fallback applies</string>
-@@ -335,7 +292,6 @@
+-    <string name="rule_order_hint">Rules match top-down; the first hit wins, otherwise global fallback applies</string>
+     <string name="rules_empty">No rules yet. A rule decides which notifications pass, get muted, or nap — scope by apps, match keywords, restrict to hours. Tap "New rule" to start</string>
+     <string name="rule_action_fmt">→ %1$s</string>
+     <string name="keyword_chip_fmt">contains \"%1$s\"</string>
+@@ -335,7 +291,6 @@
      <string name="quick_wake_all">Wake all</string>
      <string name="section_pass_conditions">Pass conditions</string>
      <string name="section_fallback">Global fallback</string>
@@ -9662,7 +9699,7 @@ index 239c2bf..ba86473 100644
      <string name="move_top">Move to top</string>
      <string name="move_up">Move up</string>
      <string name="move_down">Move down</string>
-@@ -346,17 +302,13 @@
+@@ -346,22 +301,15 @@
      <string name="fallback_burst_fmt">Burst guard: %1$s</string>
      <string name="on">On</string>
      <string name="off">Off</string>
@@ -9675,13 +9712,18 @@ index 239c2bf..ba86473 100644
      <string name="settings_section_strategy">Interception strategy</string>
      <string name="settings_section_data">Data</string>
      <string name="settings_section_about">Diagnostics &amp; about</string>
-     <string name="about_version_fmt">NotiDoze %1$s</string>
+-    <string name="about_version_fmt">NotiDoze %1$s</string>
      <string name="about_gpl">GPLv3 open source; pass-through policy references the ReNotify project</string>
 +    <string name="about_footer_fmt">NotiDoze %1$s · %2$s</string>
      <string name="settings_section_perms">Permissions &amp; setup</string>
      <string name="settings_section_display">Notification behavior</string>
      <string name="settings_section_look">Appearance</string>
-@@ -374,18 +326,7 @@
+-    <string name="perms_card_title">Required permissions</string>
+-    <string name="perms_card_desc">Notification access listens to notifications; exact alarms wake on time; battery exemption keeps the background alive</string>
+     <string name="perm_listener">Notification access</string>
+     <string name="perm_alarm">Exact alarms</string>
+     <string name="perm_calendar">Calendar access</string>
+@@ -374,18 +322,7 @@
      <string name="more_actions">More actions</string>
      <string name="open_failed">Cannot open this app</string>
      <string name="inbox_summary_fmt">%1$d napping · next wake %2$s</string>
@@ -9700,7 +9742,7 @@ index 239c2bf..ba86473 100644
      <string name="settings_section_nap">Napping</string>
      <string name="master_on_short">On</string>
      <string name="master_off_short">Paused</string>
-@@ -399,16 +340,15 @@
+@@ -399,16 +336,14 @@
      <string name="inbox_swipe_hint">Swipe right to wake · left to dismiss</string>
      <string name="master_off_title">Paused</string>
      <string name="master_off_hint">Turn the master switch on to start napping new notifications</string>
@@ -9714,7 +9756,6 @@ index 239c2bf..ba86473 100644
 +    <string name="fallback_footer_fmt">No rule matched · nap %1$s</string>
 +    <string name="hours_fmt">%1$d h</string>
 +    <string name="messages_empty_desc">Received notifications are grouped here by app</string>
-+    <string name="fallback_summary_fmt">Nap %1$s</string>
      <string name="inbox_wake_at">wake</string>
  
      <!-- Modes & messages -->
@@ -9723,7 +9764,7 @@ index 239c2bf..ba86473 100644
      <string name="mode_nap">Nap</string>
      <string name="mode_focus">Focus</string>
      <string name="mode_pause">Pause</string>
-@@ -452,8 +392,6 @@
+@@ -452,8 +387,6 @@
      <string name="action_discard_desc">Remove the notification: no alert, no nap, record kept in Messages</string>
      <string name="status_discarded">Dismissed</string>
      <string name="behavior_discard">Always dismiss</string>
@@ -9732,7 +9773,7 @@ index 239c2bf..ba86473 100644
      <string name="messages_title">Messages</string>
      <string name="messages_all_title">All messages</string>
      <string name="messages_empty">No messages yet</string>
-@@ -466,16 +404,7 @@
+@@ -466,16 +399,7 @@
      <string name="app_message_empty">No messages from this app yet</string>
  
      <!-- Analytics -->
@@ -9749,7 +9790,7 @@ index 239c2bf..ba86473 100644
      <!-- CSV export -->
      <string name="csv_header">Status,App,Package,Title,Text,Arrived,Planned wake,Woken at,Muted</string>
      <string name="status_napping">Napping</string>
-@@ -484,4 +413,83 @@
+@@ -484,4 +408,83 @@
      <string name="status_cancelled">Discarded</string>
      <string name="yes">Yes</string>
      <string name="no">No</string>
@@ -9867,7 +9908,7 @@ index ca77f4f..99ff829 100644
 +    <color name="widget_button_label">#FFFFFFFF</color>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 30bae0c..3fedbe0 100644
+index 30bae0c..91af49e 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -3,14 +3,9 @@
@@ -9944,7 +9985,7 @@ index 30bae0c..3fedbe0 100644
      <string name="reason_master_off">打盹总闸已关闭</string>
      <string name="reason_paused">打盹已暂停</string>
      <string name="reason_system">系统或常驻通知，不拦截</string>
-@@ -313,9 +273,6 @@
+@@ -313,12 +273,8 @@
      <string name="app_keyword_add">添加关键字规则</string>
      <string name="kw_rule_disabled">已停用</string>
      <string name="window_global_desc">跟随首页「打盹时段」；选择自定义或反向时段时以本规则为准</string>
@@ -9953,8 +9994,11 @@ index 30bae0c..3fedbe0 100644
 -    <string name="diag_ai">AI 智能判定</string>
      <string name="rule_new">新建规则</string>
      <string name="rule_edit">编辑规则</string>
-     <string name="rule_order_hint">规则从上到下依次匹配，第一条命中的生效；未命中走全局兜底</string>
-@@ -335,7 +292,6 @@
+-    <string name="rule_order_hint">规则从上到下依次匹配，第一条命中的生效；未命中走全局兜底</string>
+     <string name="rules_empty">还没有规则。规则决定哪些通知放行、静音或打盹：可限定应用、按关键词匹配、指定生效时段。点击「新建规则」开始</string>
+     <string name="rule_action_fmt">→ %1$s</string>
+     <string name="keyword_chip_fmt">含「%1$s」</string>
+@@ -335,7 +291,6 @@
      <string name="quick_wake_all">全部叫醒</string>
      <string name="section_pass_conditions">放行条件</string>
      <string name="section_fallback">全局兜底</string>
@@ -9962,7 +10006,7 @@ index 30bae0c..3fedbe0 100644
      <string name="move_top">置顶</string>
      <string name="move_up">上移</string>
      <string name="move_down">下移</string>
-@@ -346,17 +302,13 @@
+@@ -346,22 +301,15 @@
      <string name="fallback_burst_fmt">防轰炸：%1$s</string>
      <string name="on">开</string>
      <string name="off">关</string>
@@ -9975,13 +10019,18 @@ index 30bae0c..3fedbe0 100644
      <string name="settings_section_strategy">拦截策略</string>
      <string name="settings_section_data">数据</string>
      <string name="settings_section_about">诊断与关于</string>
-     <string name="about_version_fmt">NotiDoze %1$s</string>
+-    <string name="about_version_fmt">NotiDoze %1$s</string>
      <string name="about_gpl">基于 GPLv3 开源；放行策略参考 ReNotify 项目</string>
 +    <string name="about_footer_fmt">NotiDoze %1$s · %2$s</string>
      <string name="settings_section_perms">权限与引导</string>
      <string name="settings_section_display">通知表现</string>
      <string name="settings_section_look">外观</string>
-@@ -374,18 +326,7 @@
+-    <string name="perms_card_title">运行所需权限</string>
+-    <string name="perms_card_desc">通知使用权用于监听通知；精确闹钟保证准点叫醒；电池白名单防止后台被冻结</string>
+     <string name="perm_listener">通知使用权</string>
+     <string name="perm_alarm">精确闹钟</string>
+     <string name="perm_calendar">日历读取</string>
+@@ -374,18 +322,7 @@
      <string name="more_actions">更多操作</string>
      <string name="open_failed">无法打开该应用</string>
      <string name="inbox_summary_fmt">%1$d 条打盹中 · 最近 %2$s 叫醒</string>
@@ -10000,7 +10049,7 @@ index 30bae0c..3fedbe0 100644
      <string name="settings_section_nap">打盹参数</string>
      <string name="master_on_short">运行中</string>
      <string name="master_off_short">已停止</string>
-@@ -399,16 +340,15 @@
+@@ -399,16 +336,14 @@
      <string name="inbox_swipe_hint">右滑叫醒 · 左滑清除</string>
      <string name="master_off_title">已停止</string>
      <string name="master_off_hint">打开总开关后，新通知才会开始打盹</string>
@@ -10014,7 +10063,6 @@ index 30bae0c..3fedbe0 100644
 +    <string name="fallback_footer_fmt">未命中任何规则 · 打盹 %1$s</string>
 +    <string name="hours_fmt">%1$d 小时</string>
 +    <string name="messages_empty_desc">收到的通知会按应用汇总在这里</string>
-+    <string name="fallback_summary_fmt">打盹 %1$s</string>
      <string name="inbox_wake_at">叫醒</string>
  
      <!-- 模式与消息页 -->
@@ -10023,7 +10071,7 @@ index 30bae0c..3fedbe0 100644
      <string name="mode_nap">打盹</string>
      <string name="mode_focus">专注</string>
      <string name="mode_pause">暂停</string>
-@@ -452,8 +392,6 @@
+@@ -452,8 +387,6 @@
      <string name="action_discard_desc">直接清除通知：不提醒、不打盹，仅保留在消息记录里</string>
      <string name="status_discarded">已清除</string>
      <string name="behavior_discard">直接清除</string>
@@ -10032,7 +10080,7 @@ index 30bae0c..3fedbe0 100644
      <string name="messages_title">消息</string>
      <string name="messages_all_title">全部消息</string>
      <string name="messages_empty">还没有出现过的消息</string>
-@@ -466,16 +404,7 @@
+@@ -466,16 +399,7 @@
      <string name="app_message_empty">该应用还没有消息</string>
  
      <!-- 分析 -->
@@ -10049,7 +10097,7 @@ index 30bae0c..3fedbe0 100644
      <!-- CSV 导出 -->
      <string name="csv_header">状态,应用,包名,标题,内容,送达时间,计划叫醒,实际叫醒,静音</string>
      <string name="status_napping">打盹中</string>
-@@ -484,4 +413,83 @@
+@@ -484,4 +408,83 @@
      <string name="status_cancelled">已撤回</string>
      <string name="yes">是</string>
      <string name="no">否</string>

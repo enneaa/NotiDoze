@@ -33,6 +33,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.notidoze.app.R
@@ -183,10 +185,27 @@ internal fun SettingRow(
         granted == false && !optional -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    // 读屏播报「必需/可选 · 已开启/未开启」，与权限行语义保持一致
+    val stateDesc = if (granted != null) {
+        stringResource(
+            R.string.dot_fmt,
+            stringResource(
+                if (optional) R.string.perm_optional_label else R.string.perm_required_label
+            ),
+            stringResource(if (granted) R.string.perm_state_on else R.string.perm_state_off),
+        )
+    } else null
     Row(
         Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                if (stateDesc != null) {
+                    Modifier.semantics(mergeDescendants = true) {
+                        stateDescription = stateDesc
+                    }
+                } else Modifier
+            )
             .heightIn(min = Ui.RowMinHeight)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -275,7 +275,6 @@
     <string name="window_global_desc">跟随首页「打盹时段」；选择自定义或反向时段时以本规则为准</string>
     <string name="rule_new">新建规则</string>
     <string name="rule_edit">编辑规则</string>
-    <string name="rule_order_hint">规则从上到下依次匹配，第一条命中的生效；未命中走全局兜底</string>
     <string name="rules_empty">还没有规则。规则决定哪些通知放行、静音或打盹：可限定应用、按关键词匹配、指定生效时段。点击「新建规则」开始</string>
     <string name="rule_action_fmt">→ %1$s</string>
     <string name="keyword_chip_fmt">含「%1$s」</string>
@@ -306,14 +305,11 @@
     <string name="settings_section_strategy">拦截策略</string>
     <string name="settings_section_data">数据</string>
     <string name="settings_section_about">诊断与关于</string>
-    <string name="about_version_fmt">NotiDoze %1$s</string>
     <string name="about_gpl">基于 GPLv3 开源；放行策略参考 ReNotify 项目</string>
     <string name="about_footer_fmt">NotiDoze %1$s · %2$s</string>
     <string name="settings_section_perms">权限与引导</string>
     <string name="settings_section_display">通知表现</string>
     <string name="settings_section_look">外观</string>
-    <string name="perms_card_title">运行所需权限</string>
-    <string name="perms_card_desc">通知使用权用于监听通知；精确闹钟保证准点叫醒；电池白名单防止后台被冻结</string>
     <string name="perm_listener">通知使用权</string>
     <string name="perm_alarm">精确闹钟</string>
     <string name="perm_calendar">日历读取</string>
@@ -344,7 +340,6 @@
     <string name="fallback_footer_fmt">未命中任何规则 · 打盹 %1$s</string>
     <string name="hours_fmt">%1$d 小时</string>
     <string name="messages_empty_desc">收到的通知会按应用汇总在这里</string>
-    <string name="fallback_summary_fmt">打盹 %1$s</string>
     <string name="inbox_wake_at">叫醒</string>
 
     <!-- 模式与消息页 -->
