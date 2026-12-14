@@ -1,11 +1,15 @@
 package com.notidoze.app.util
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.view.View
 import android.widget.RemoteViews
 import com.notidoze.app.NotiDozeApp
 import com.notidoze.app.R
+import com.notidoze.app.data.SESSION_FOCUS
+import com.notidoze.app.data.SESSION_PAUSE
 import com.notidoze.app.widget.NotiDozeWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,11 +17,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-/** 桌面小部件刷新：打盹中条数 + 下次叫醒时间（500ms 防抖合并高频刷新） */
+/**
+ * 桌面小部件刷新：打盹中条数 + 模式/下次叫醒时间（500ms 防抖合并高频刷新）。
+ * 暂停或专注会话生效时，模式行替代「下次叫醒」，避免给出误导性时间。
+ */
 object WidgetUpdater {
 
     private val scope = CoroutineScope(Dispatchers.IO)
@@ -52,27 +56,56 @@ object WidgetUpdater {
         )
         if (ids.isEmpty()) return@withContext
 
-        val dao = (context.applicationContext as NotiDozeApp).container.database.digestDao()
-        val count = dao.pendingCount()
-        val next = dao.nextReleaseAt()
-        val nextText = if (count == 0) {
-            context.getString(R.string.no_napping)
-        } else {
-            next?.let {
+        val container = (context.applicationContext as NotiDozeApp).container
+        val settings = container.settings.current()
+        val now = System.currentTimeMillis()
+        val count = container.notifications.pendingCount()
+        val next = container.notifications.nextReleaseAt()
+
+        val modeText = when {
+            settings.sessionMode == SESSION_PAUSE && settings.sessionUntil > now ->
                 context.getString(
-                    R.string.next_wake_fmt,
-                    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)),
+                    R.string.widget_mode_paused_fmt,
+                    TimeFmt.clock(context, settings.sessionUntil),
                 )
-            } ?: context.getString(R.string.no_napping)
+            settings.sessionMode == SESSION_FOCUS && settings.sessionUntil > now ->
+                context.getString(
+                    R.string.widget_mode_focus_fmt,
+                    TimeFmt.clock(context, settings.sessionUntil),
+                )
+            else -> null
+        }
+        val nextText = modeText ?: when {
+            count == 0 -> context.getString(R.string.no_napping)
+            next != null -> context.getString(
+                R.string.next_wake_fmt,
+                TimeFmt.clock(context, next),
+            )
+            else -> context.getString(R.string.no_napping)
         }
 
         val views = RemoteViews(context.packageName, R.layout.widget_notidoze)
         views.setTextViewText(R.id.widget_napping, context.getString(R.string.widget_napping_fmt, count))
         views.setTextViewText(R.id.widget_next, nextText)
+        // 0 条时「全部叫醒」没有意义：隐藏按钮，避免点击后毫无反应
+        views.setViewVisibility(
+            R.id.widget_button,
+            if (count == 0) View.GONE else View.VISIBLE,
+        )
         views.setOnClickPendingIntent(
             R.id.widget_button,
             NotiDozeWidgetProvider.wakeAllPendingIntent(context),
         )
+        // 文字区域点击直接打开 App
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
+            views.setOnClickPendingIntent(
+                R.id.widget_root,
+                PendingIntent.getActivity(
+                    context, 0, launch,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+        }
         mgr.updateAppWidget(ids, views)
     }
 }
