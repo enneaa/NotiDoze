@@ -62,13 +62,20 @@ class RuleEngine(
         val title: String,
         val text: String,
         val bigText: String?,
+        /** 由 RankingMap 读取的高重要性判定（替代已废弃的 Notification.priority） */
+        val highImportance: Boolean,
     )
 
-    // ── 进程内规则缓存（10s TTL）：每条通知不再重复查库 ──
+    // ── 进程内规则缓存（2s TTL）：每条通知不再重复查库 ──
 
     @Volatile private var rulesCache: List<RuleEntity> = emptyList()
     @Volatile private var appDefaultsCache: List<RuleEntity> = emptyList()
     @Volatile private var rulesCacheAt = 0L
+
+    /** 规则保存 / 删除后立即失效缓存，避免 2s 内仍按旧规则判定 */
+    fun invalidateCache() {
+        rulesCacheAt = 0L
+    }
 
     private suspend fun getRules(now: Long): List<RuleEntity> {
         if (now - rulesCacheAt > CACHE_TTL_MS) {
@@ -83,6 +90,7 @@ class RuleEngine(
         sbn: StatusBarNotification,
         settings: AppSettings,
         now: Long,
+        highImportance: Boolean = false,
     ): Decision {
         val extras = sbn.notification.extras
         val ctx = Ctx(
@@ -93,6 +101,7 @@ class RuleEngine(
             title = extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() ?: "",
             text = extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() ?: "",
             bigText = extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT)?.toString(),
+            highImportance = highImportance,
         )
 
         evaluateL0(ctx)?.let { return it }
@@ -172,12 +181,13 @@ class RuleEngine(
                         ?: Grid.nextGridPoint(ctx.now, interval.toLong())
                     return Decision(ACTION_NAP, until, interval, reason = reason)
                 }
-                // 刷屏规则：同应用窗口内的新通知压到窗口末尾
+                // 刷屏规则：复用同应用仍有效的锚点，否则以 now + window 开新窗口，并钳制在 2×window
                 if (rule.systemCondition == SYSCOND_BURST) {
-                    val window = (rule.burstWindowMin ?: ctx.settings.burstWindowMin).toLong()
+                    val window = (rule.burstWindowMin ?: ctx.settings.burstWindowMin).coerceAtLeast(1)
+                    val anchor = digestDao.burstAnchor(ctx.sbn.packageName)?.releaseAt
                     return Decision(
                         ACTION_NAP,
-                        ctx.now + window * 60_000L,
+                        BurstWindow.releaseAt(ctx.now, window, anchor),
                         interval,
                         burst = true,
                         reason = Reasons.NAP_BURST,
@@ -212,9 +222,7 @@ class RuleEngine(
             SYSCOND_RINGER -> if (!isRingerActive()) return false
             SYSCOND_SCREEN_ON -> if (!isScreenOn()) return false
             SYSCOND_CALENDAR -> if (CalendarChecker.busyUntil(context, ctx.now) == null) return false
-            SYSCOND_HIGH_PRIORITY -> if (
-                ctx.sbn.notification.priority < android.app.Notification.PRIORITY_HIGH
-            ) return false
+            SYSCOND_HIGH_PRIORITY -> if (!ctx.highImportance) return false
             SYSCOND_BURST -> {
                 val window = (rule.burstWindowMin ?: ctx.settings.burstWindowMin).coerceAtLeast(1)
                 val threshold = (rule.burstCount ?: ctx.settings.burstMaxCount).coerceAtLeast(1)

@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,8 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -35,14 +36,17 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -76,6 +80,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,14 +97,13 @@ import com.notidoze.app.data.AppSettings
 import com.notidoze.app.data.AppSummary
 import com.notidoze.app.data.NotificationEntity
 import com.notidoze.app.data.SESSION_FOCUS
+import com.notidoze.app.data.SESSION_NONE
 import com.notidoze.app.data.SESSION_PAUSE
 import com.notidoze.app.release.ReleaseManager
 import com.notidoze.app.util.AppUtils
+import com.notidoze.app.util.TimeFmt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** 三种模式：打盹 / 专注 / 暂停 */
 private const val MODE_NAP = 0
@@ -105,13 +111,15 @@ private const val MODE_FOCUS = 1
 private const val MODE_PAUSE = 2
 
 /**
- * 首页：模式切换 → 打盹中的消息 → 规则。
+ * 首页信息层级：权限清单（仅缺失项）→ 模式卡 → 打盹中 → 消息 → 规则 → 高级设置。
+ * 权限齐全时模式卡即为首屏第一块。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onOpenApp: (AppSummary) -> Unit,
     onOpenAll: () -> Unit,
+    onMessage: (message: String, actionLabel: String?, onAction: (suspend () -> Unit)?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -150,6 +158,18 @@ fun HomeScreen(
             context, Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
     }
+    val exactGranted = remember(resumeTick) {
+        Build.VERSION.SDK_INT < 31 ||
+            context.getSystemService(android.app.AlarmManager::class.java)
+                ?.canScheduleExactAlarms() != false
+    }
+    val batteryGranted = remember(resumeTick) {
+        context.getSystemService(android.os.PowerManager::class.java)
+            ?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }
+    // 厂商自启动：识别不出机型时不显示，用户点「不再提示」后长期隐藏
+    val vendorName = AppUtils.vendorNameRes()?.let { stringResource(it) }
+    val showVendorHint = vendorName != null && !batteryGranted && !settings.batteryHintDismissed
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { resumeTick++ }
@@ -161,8 +181,7 @@ fun HomeScreen(
     }
     var durationMin by rememberSaveable { mutableIntStateOf(60) }
 
-    fun fmtClock(ts: Long): String =
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
+    val fmtClock: (Long) -> String = remember(context) { { ts -> TimeFmt.clock(context, ts) } }
 
     fun safeStart(intent: android.content.Intent?) {
         try {
@@ -171,8 +190,72 @@ fun HomeScreen(
         }
     }
 
+    /** 统一模式入口：暂停前弹确认，生效后通过 Snackbar 回报（含结束暂停/已自动开启总闸） */
+    fun applyMode(mode: Int, until: Long) {
+        scope.launch {
+            val masterWasOff = !container.settings.current().masterEnabled
+            val realUntil = if (mode == MODE_NAP) 0L else until
+            ReleaseManager.applySession(context, mode, realUntil)
+            when {
+                masterWasOff -> onMessage(
+                    context.getString(R.string.snackbar_master_auto_on),
+                    null,
+                    null,
+                )
+                mode == MODE_PAUSE -> onMessage(
+                    context.getString(
+                        R.string.snackbar_paused_fmt,
+                        TimeFmt.clock(context, realUntil),
+                    ),
+                    context.getString(R.string.snackbar_end_pause),
+                ) { container.settings.clearSession() }
+            }
+        }
+    }
+
+    /** 清除（丢弃）后可撤销：把记录按原叫醒时间放回打盹队列 */
+    fun clearWithUndo(items: List<NotificationEntity>) {
+        if (items.isEmpty()) return
+        scope.launch {
+            ReleaseManager.dismissNow(context, items.map { it.id })
+            onMessage(
+                context.getString(R.string.cleared_count_fmt, items.size),
+                context.getString(R.string.undo),
+            ) {
+                items.forEach { dao.snooze(listOf(it.id), it.releaseAt) }
+                ReleaseManager.reschedule(context)
+            }
+        }
+    }
+
     var detail by remember { mutableStateOf<NotificationEntity?>(null) }
     var clearConfirm by remember { mutableStateOf(false) }
+    var inboxMenu by remember { mutableStateOf(false) }
+    var pauseConfirmUntil by remember { mutableStateOf<Long?>(null) }
+
+    pauseConfirmUntil?.let { until ->
+        AlertDialog(
+            onDismissRequest = { pauseConfirmUntil = null },
+            title = { Text(stringResource(R.string.pause_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.pause_confirm_text_fmt, pending.size),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pauseConfirmUntil = null
+                    applyMode(MODE_PAUSE, until)
+                }) { Text(stringResource(R.string.pause_and_wake)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pauseConfirmUntil = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
     if (clearConfirm) {
         AlertDialog(
             onDismissRequest = { clearConfirm = false },
@@ -181,8 +264,14 @@ fun HomeScreen(
             confirmButton = {
                 TextButton(onClick = {
                     clearConfirm = false
-                    scope.launch { dao.markCancelledByIds(pending.map { it.id }) }
-                }) { Text(stringResource(R.string.clear_napping)) }
+                    // 走统一的丢弃链路：同时重排闹钟、刷新小部件与占位通知
+                    clearWithUndo(pending)
+                }) {
+                    Text(
+                        stringResource(R.string.clear_napping),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             },
             dismissButton = {
                 TextButton(onClick = { clearConfirm = false }) {
@@ -191,6 +280,7 @@ fun HomeScreen(
             },
         )
     }
+
     detail?.let { n ->
         AlertDialog(
             onDismissRequest = { detail = null },
@@ -237,14 +327,83 @@ fun HomeScreen(
                         AppUtils.openNotification(context, item.key, item.packageName)
                     }) { Text(stringResource(R.string.open)) }
                     TextButton(onClick = {
-                        val id = n.id
                         detail = null
-                        scope.launch { ReleaseManager.dismissNow(context, listOf(id)) }
+                        clearWithUndo(listOf(n))
                     }) { Text(stringResource(R.string.discard)) }
                 }
             },
         )
     }
+
+    // ── 权限清单数据：必需项（监听/通知/精确闹钟）与可选项（后台运行与自启动） ──
+    val requiredPerms = buildList {
+        if (!listenerGranted) {
+            add(
+                PermItem(
+                    title = stringResource(R.string.perm_listener),
+                    desc = stringResource(R.string.listener_not_granted_title),
+                ) { safeStart(AppUtils.notificationListenerSettings()) }
+            )
+        }
+        if (!postGranted) {
+            add(
+                PermItem(
+                    title = stringResource(R.string.perm_post),
+                    desc = stringResource(R.string.post_not_granted_title),
+                ) {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+            )
+        }
+        if (!exactGranted) {
+            add(
+                PermItem(
+                    title = stringResource(R.string.perm_alarm),
+                    desc = stringResource(R.string.perm_alarm_delayed),
+                ) { safeStart(AppUtils.exactAlarmSettings(context)) }
+            )
+        }
+    }
+    val optionalPerms = buildList {
+        if (!batteryGranted || showVendorHint) {
+            val desc = if (showVendorHint) {
+                stringResource(
+                    R.string.perm_autostart_desc_fmt,
+                    vendorName!!,
+                    stringResource(R.string.app_name),
+                )
+            } else {
+                stringResource(R.string.vendor_battery_desc)
+            }
+            add(
+                PermItem(
+                    title = stringResource(R.string.perm_background),
+                    desc = desc,
+                    status = if (batteryGranted) null else stringResource(R.string.perm_state_off),
+                    dismissLabel = if (showVendorHint) stringResource(R.string.dismiss_hint) else null,
+                    onDismiss = if (showVendorHint) {
+                        { scope.launch { container.settings.setBatteryHintDismissed(true) } }
+                    } else null,
+                ) {
+                    // 厂商管理页优先，识别不出机型时 AppUtils 内部回退到通用电池优化设置
+                    safeStart(AppUtils.vendorBatteryIntent(context))
+                }
+            )
+        }
+    }
+    // 「已完成 N/5」按底层五项能力计数（后台项拆成电池 + 厂商两项）
+    val doneCount = listOf(
+        listenerGranted,
+        postGranted,
+        exactGranted,
+        batteryGranted,
+        !showVendorHint,
+    ).count { it }
+
+    // 默认收起：首屏保持一行摘要，点开再看逐项入口（旋转保留展开状态）
+    var permsExpanded by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier
@@ -253,21 +412,53 @@ fun HomeScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (!listenerGranted) {
-            PermissionBanner(
-                title = stringResource(R.string.listener_not_granted_title),
-                action = stringResource(R.string.grant_action),
-                onClick = { safeStart(AppUtils.notificationListenerSettings()) },
-            )
-        } else if (!postGranted) {
-            PermissionBanner(
-                title = stringResource(R.string.post_not_granted_title),
-                action = stringResource(R.string.grant_action),
-                onClick = {
-                    notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                },
+        if (requiredPerms.isNotEmpty() || optionalPerms.isNotEmpty()) {
+            PermissionChecklist(
+                required = requiredPerms,
+                optional = optionalPerms,
+                done = doneCount,
+                total = 5,
+                expanded = permsExpanded,
+                onToggle = { permsExpanded = !permsExpanded },
             )
         }
+
+        // ── 模式卡（权限齐全时即首屏第一块） ──
+        ModeCard(
+            settings = settings,
+            activeMode = activeMode,
+            durationMin = durationMin,
+            fmtClock = fmtClock,
+            onDurationChange = { durationMin = it },
+            onMasterChange = { on ->
+                scope.launch {
+                    container.settings.setMasterEnabled(on)
+                    if (!on) ReleaseManager.releaseNow(context, pending.map { it.id })
+                }
+            },
+            onModeClick = { value ->
+                if (value == activeMode) return@ModeCard
+                val until = System.currentTimeMillis() + durationMin * 60_000L
+                when (value) {
+                    MODE_PAUSE -> if (pending.isNotEmpty()) {
+                        pauseConfirmUntil = until
+                    } else {
+                        applyMode(MODE_PAUSE, until)
+                    }
+                    MODE_FOCUS -> applyMode(MODE_FOCUS, until)
+                    else -> applyMode(MODE_NAP, 0L)
+                }
+            },
+            onEndSession = { scope.launch { container.settings.clearSession() } },
+            onResume = { m ->
+                durationMin = m
+                applyMode(
+                    if (activeMode == MODE_FOCUS) MODE_FOCUS else MODE_PAUSE,
+                    System.currentTimeMillis() + m * 60_000L,
+                )
+            },
+            onInterval = { m -> scope.launch { container.settings.setDefaultInterval(m) } },
+        )
 
         // ── 打盹中的消息 ──
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -280,22 +471,53 @@ fun HomeScreen(
                 if (pending.isNotEmpty()) {
                     val next = pending.minOf { it.releaseAt }
                     Text(
-                        stringResource(
-                            R.string.inbox_summary_fmt,
-                            pending.size,
-                            fmtClock(next),
-                        ),
+                        stringResource(R.string.inbox_summary_fmt, pending.size, fmtClock(next)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             if (pending.isNotEmpty()) {
-                TextButton(onClick = {
-                    scope.launch { ReleaseManager.releaseNow(context, pending.map { it.id }) }
-                }) { Text(stringResource(R.string.quick_wake_all)) }
                 TextButton(onClick = { clearConfirm = true }) {
-                    Text(stringResource(R.string.clear_napping))
+                    Text(
+                        stringResource(R.string.clear_napping),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Box {
+                    IconButton(onClick = { inboxMenu = true }) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.more_actions),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = inboxMenu,
+                        onDismissRequest = { inboxMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.quick_wake_all)) },
+                            onClick = {
+                                inboxMenu = false
+                                scope.launch {
+                                    ReleaseManager.releaseNow(context, pending.map { it.id })
+                                }
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(R.string.clear_napping),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            onClick = {
+                                inboxMenu = false
+                                clearConfirm = true
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -334,9 +556,7 @@ fun HomeScreen(
                         onRelease = {
                             scope.launch { ReleaseManager.releaseNow(context, listOf(item.id)) }
                         },
-                        onDiscard = {
-                            scope.launch { ReleaseManager.dismissNow(context, listOf(item.id)) }
-                        },
+                        onDiscard = { clearWithUndo(listOf(item)) },
                     )
                 }
             }
@@ -349,125 +569,294 @@ fun HomeScreen(
             onOpenApp = onOpenApp,
         )
 
-        // ── 模式 ──
-            Card {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(R.string.master_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Switch(
-                            checked = settings.masterEnabled,
-                            onCheckedChange = { on ->
-                                scope.launch {
-                                    container.settings.setMasterEnabled(on)
-                                    if (!on) ReleaseManager.releaseNow(context, pending.map { it.id })
-                                }
-                            },
-                        )
-                    }
+        // ── 规则 ──
+        RulesSection()
 
-                    val modeOptions = listOf(
-                        MODE_NAP to R.string.mode_nap,
-                        MODE_FOCUS to R.string.mode_focus,
-                        MODE_PAUSE to R.string.mode_pause,
+        AdvancedSection()
+
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** 一项缺失的权限：标题 + 说明 + 处理入口（可选的「不再提示」） */
+private data class PermItem(
+    val title: String,
+    val desc: String?,
+    val status: String? = null,
+    val dismissLabel: String? = null,
+    val onDismiss: (() -> Unit)? = null,
+    val onClick: () -> Unit,
+)
+
+/**
+ * 叫醒可靠性清单：必需项用 errorContainer 强调，可选项用中性容器 +「可选」标签；
+ * 可收起为一行摘要（旋转保留展开状态）。
+ */
+@Composable
+private fun PermissionChecklist(
+    required: List<PermItem>,
+    optional: List<PermItem>,
+    done: Int,
+    total: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    Column(
+        Modifier.animateContentSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (required.isNotEmpty()) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                ),
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ChecklistHeader(
+                        title = stringResource(R.string.perm_checklist_title),
+                        progress = stringResource(R.string.perm_progress_fmt, done, total),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        expanded = expanded,
+                        onToggle = onToggle,
                     )
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        modeOptions.forEachIndexed { i, (value, label) ->
-                            SegmentedButton(
-                                selected = activeMode == value,
-                                shape = SegmentedButtonDefaults.itemShape(i, modeOptions.size),
-                                onClick = {
-                                    scope.launch {
-                                        if (!settings.masterEnabled) {
-                                            container.settings.setMasterEnabled(true)
-                                        }
-                                        when (value) {
-                                            MODE_NAP -> container.settings.clearSession()
-                                            MODE_FOCUS -> container.settings.setSession(
-                                                SESSION_FOCUS,
-                                                System.currentTimeMillis() + durationMin * 60_000L,
-                                            )
-                                            else -> container.settings.setSession(
-                                                SESSION_PAUSE,
-                                                System.currentTimeMillis() + durationMin * 60_000L,
-                                            )
-                                        }
-                                    }
-                                },
-                                label = { Text(stringResource(label), maxLines = 1) },
-                            )
-                        }
-                    }
-
-                    if (!settings.masterEnabled) {
+                    if (!expanded) {
                         Text(
-                            stringResource(R.string.master_off_hint),
+                            stringResource(R.string.perm_summary_fmt, required.size),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
                         )
                     }
-
-                    when (activeMode) {
-                        MODE_NAP -> {
-                            ModeChips(
-                                label = stringResource(R.string.nap_interval_label),
-                                values = listOf(15, 30, 60, 120),
-                                selected = settings.defaultIntervalMin,
-                                onSelect = { m ->
-                                    scope.launch { container.settings.setDefaultInterval(m) }
-                                },
+                    AnimatedVisibility(visible = expanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                stringResource(R.string.perm_checklist_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
                             )
-                        }
-                        else -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        stringResource(
-                                            if (activeMode == MODE_FOCUS) R.string.focus_duration_label
-                                            else R.string.pause_duration_label
-                                        ),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        stringResource(R.string.mode_until_fmt, fmtClock(settings.sessionUntil)),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    TextButton(onClick = {
-                                        scope.launch { container.settings.clearSession() }
-                                    }) { Text(stringResource(R.string.mode_end)) }
-                                }
-                                ModeChips(
-                                    label = "",
-                                    values = listOf(30, 60, 90, 120),
-                                    selected = durationMin,
-                                    onSelect = { m ->
-                                        durationMin = m
-                                        scope.launch {
-                                            container.settings.setSession(
-                                                if (activeMode == MODE_FOCUS) SESSION_FOCUS else SESSION_PAUSE,
-                                                System.currentTimeMillis() + m * 60_000L,
-                                            )
-                                        }
-                                    },
+                            required.forEach { item ->
+                                PermissionItem(
+                                    item = item,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    secondaryColor = MaterialTheme.colorScheme.onErrorContainer,
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+        // 收起时可选卡不占位（仅保留必需项摘要），避免首屏超过两行
+        if (optional.isNotEmpty() && (expanded || required.isEmpty())) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ChecklistHeader(
+                        title = stringResource(R.string.perm_optional_label),
+                        progress = stringResource(R.string.perm_optional_note),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        expanded = expanded,
+                        onToggle = onToggle,
+                    )
+                    AnimatedVisibility(visible = expanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            optional.forEach { item ->
+                                PermissionItem(
+                                    item = item,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
-            // ── 规则 ──
-        RulesSection()
+@Composable
+private fun ChecklistHeader(
+    title: String,
+    progress: String,
+    color: Color,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onToggle)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(
+            progress,
+            style = MaterialTheme.typography.bodySmall,
+            color = color,
+            maxLines = 1,
+            textAlign = TextAlign.End,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 8.dp),
+        )
+        Icon(
+            if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            contentDescription = stringResource(
+                if (expanded) R.string.perm_collapse else R.string.perm_expand
+            ),
+            tint = color,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
 
-        AdvancedSection()
+@Composable
+private fun PermissionItem(
+    item: PermItem,
+    contentColor: Color,
+    secondaryColor: Color,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    item.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = contentColor,
+                )
+                item.status?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = secondaryColor)
+                }
+            }
+            Button(onClick = item.onClick) {
+                Text(stringResource(R.string.grant_action), maxLines = 1)
+            }
+        }
+        item.desc?.let { desc ->
+            Text(desc, style = MaterialTheme.typography.bodySmall, color = secondaryColor)
+        }
+        val dismiss = item.onDismiss
+        if (item.dismissLabel != null && dismiss != null) {
+            TextButton(
+                onClick = dismiss,
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(item.dismissLabel, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
 
-        Spacer(Modifier.height(8.dp))
+/** 模式卡：总闸 + 三模式分段 + 间隔/时长参数 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeCard(
+    settings: AppSettings,
+    activeMode: Int,
+    durationMin: Int,
+    fmtClock: (Long) -> String,
+    onDurationChange: (Int) -> Unit,
+    onMasterChange: (Boolean) -> Unit,
+    onModeClick: (Int) -> Unit,
+    onEndSession: () -> Unit,
+    onResume: (Int) -> Unit,
+    onInterval: (Int) -> Unit,
+) {
+    Card {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.master_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = settings.masterEnabled, onCheckedChange = onMasterChange)
+            }
+
+            val modeOptions = listOf(
+                MODE_NAP to R.string.mode_nap,
+                MODE_FOCUS to R.string.mode_focus,
+                MODE_PAUSE to R.string.mode_pause,
+            )
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                modeOptions.forEachIndexed { i, (value, label) ->
+                    SegmentedButton(
+                        selected = activeMode == value,
+                        shape = SegmentedButtonDefaults.itemShape(i, modeOptions.size),
+                        onClick = { onModeClick(value) },
+                        label = { Text(stringResource(label), maxLines = 1) },
+                    )
+                }
+            }
+
+            if (!settings.masterEnabled) {
+                Text(
+                    stringResource(R.string.master_off_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            when (activeMode) {
+                MODE_NAP -> ModeChips(
+                    label = stringResource(R.string.nap_interval_label),
+                    values = listOf(15, 30, 60, 120),
+                    selected = settings.defaultIntervalMin,
+                    onSelect = onInterval,
+                )
+                else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(
+                                if (activeMode == MODE_FOCUS) R.string.focus_duration_label
+                                else R.string.pause_duration_label
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            stringResource(R.string.mode_until_fmt, fmtClock(settings.sessionUntil)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        TextButton(onClick = onEndSession) {
+                            Text(stringResource(R.string.mode_end))
+                        }
+                    }
+                    ModeChips(
+                        label = "",
+                        values = listOf(30, 60, 90, 120),
+                        selected = durationMin,
+                        onSelect = onResume,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -591,7 +980,7 @@ private fun BoxScope.CountBadge(count: Int, highlight: Boolean) {
             .padding(horizontal = 5.dp, vertical = 1.dp),
     ) {
         Text(
-            if (count > 99) "99+" else count.toString(),
+            if (count > 99) stringResource(R.string.count_overflow) else count.toString(),
             style = MaterialTheme.typography.labelSmall,
             color = if (highlight) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -626,31 +1015,6 @@ private fun AdvancedSection() {
         }
         AnimatedVisibility(open) {
             SettingsSection()
-        }
-    }
-}
-
-@Composable
-private fun PermissionBanner(title: String, action: String, onClick: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-        ),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.weight(1f),
-            )
-            Button(onClick = onClick) { Text(action) }
         }
     }
 }
@@ -692,6 +1056,9 @@ private fun NappingRow(
     onDiscard: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val wakeLabel = stringResource(R.string.wake_now)
+    val discardLabel = stringResource(R.string.discard)
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
@@ -718,13 +1085,13 @@ private fun NappingRow(
                 SwipeToDismissBoxValue.StartToEnd -> SwipeHint(
                     color = releaseColor,
                     icon = Icons.Filled.Check,
-                    label = stringResource(R.string.wake_now),
+                    label = wakeLabel,
                     alignment = Alignment.CenterStart,
                 )
                 SwipeToDismissBoxValue.EndToStart -> SwipeHint(
                     color = discardColor,
                     icon = Icons.Filled.Delete,
-                    label = stringResource(R.string.discard),
+                    label = discardLabel,
                     alignment = Alignment.CenterEnd,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 )
@@ -734,6 +1101,19 @@ private fun NappingRow(
     ) {
         Card(
             onClick = onOpen,
+            modifier = Modifier.semantics {
+                // TalkBack 用户可通过操作菜单完成与滑动等价的动作
+                customActions = listOf(
+                    CustomAccessibilityAction(wakeLabel) {
+                        onRelease()
+                        true
+                    },
+                    CustomAccessibilityAction(discardLabel) {
+                        onDiscard()
+                        true
+                    },
+                )
+            },
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             ),
@@ -757,7 +1137,7 @@ private fun NappingRow(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         Text(
-                            " · ${item.appName}",
+                            stringResource(R.string.app_tag_fmt, item.appName),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -777,7 +1157,7 @@ private fun NappingRow(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.releaseAt)),
+                        TimeFmt.clock(context, item.releaseAt),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -817,5 +1197,3 @@ private fun SwipeHint(
         }
     }
 }
-
-

@@ -1,8 +1,10 @@
 package com.notidoze.app.listener
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.service.notification.NotificationListenerService
+import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import com.notidoze.app.NotiDozeApp
 import com.notidoze.app.data.ACTION_DISCARD
@@ -14,6 +16,7 @@ import com.notidoze.app.data.Reasons
 import com.notidoze.app.data.STATUS_CANCELLED
 import com.notidoze.app.data.STATUS_NAPPING
 import com.notidoze.app.data.STATUS_PASSED
+import com.notidoze.app.data.STATUS_RELEASED
 import com.notidoze.app.release.PlaceholderNotifier
 import com.notidoze.app.release.ReleaseManager
 import com.notidoze.app.util.AppUtils
@@ -21,6 +24,7 @@ import com.notidoze.app.util.DecisionLog
 import com.notidoze.app.util.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -42,34 +46,61 @@ class NotiDozeListener : NotificationListenerService() {
     /** 由本服务主动撤下的 key（部分 ROM 不返回 REASON_LISTENER_CANCEL，用它兜底） */
     private val selfCancelled = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    /** 监听被系统断开后的重连退避（1s / 2s / 4s / 8s / 16s） */
+    private var reconnectAttempt = 0
+    private var reconnectJob: Job? = null
+
     override fun onListenerConnected() {
         super.onListenerConnected()
+        reconnectAttempt = 0
+        reconnectJob?.cancel()
+        reconnectJob = null
         scope.launch { ReleaseManager.onTrigger(this@NotiDozeListener) }
     }
 
     /** 监听被系统断开时主动请求重连，避免整段时间的通知漏拦截 */
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        try {
-            requestRebind(ComponentName(this, NotiDozeListener::class.java))
-        } catch (_: Exception) {
+        if (reconnectJob?.isActive == true) return
+        reconnectJob = scope.launch {
+            while (reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
+                val attempt = reconnectAttempt++
+                delay(1_000L shl attempt.coerceAtMost(4))
+                try {
+                    requestRebind(ComponentName(this@NotiDozeListener, NotiDozeListener::class.java))
+                } catch (_: Exception) {
+                }
+            }
         }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        onPosted(sbn, null)
+    }
+
+    /** 系统实际回调的是带 RankingMap 的重载，用它读取 importance 最准确 */
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        onPosted(sbn, rankingMap)
+    }
+
+    private fun onPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         if (sbn.packageName == packageName) return
         // 逾期补偿独立执行：不阻塞本条通知的拦截，避免通知在栏里停留
         scope.launch { ReleaseManager.wakeOverdue(this@NotiDozeListener) }
         scope.launch {
-            handleMutex.withLock { handle(sbn) }
+            handleMutex.withLock { handle(sbn, rankingMap) }
         }
     }
 
-    private suspend fun handle(sbn: StatusBarNotification) {
+    private suspend fun handle(sbn: StatusBarNotification, rankingMap: RankingMap?) {
         val container = (applicationContext as NotiDozeApp).container
         val now = System.currentTimeMillis()
         val settings = container.settings.current()
-        val decision = container.ruleEngine.evaluate(sbn, settings, now)
+        val originSilent = isOriginChannelSilent(sbn)
+        // 高优先级判定改用 RankingMap 的 importance（Notification.priority 已废弃）
+        val highImportance =
+            rankingImportance(sbn, rankingMap) >= NotificationManager.IMPORTANCE_HIGH
+        val decision = container.ruleEngine.evaluate(sbn, settings, now, highImportance)
         val action = decision.action
 
         val extras = sbn.notification.extras
@@ -91,10 +122,13 @@ class NotiDozeListener : NotificationListenerService() {
             status = when (action) {
                 ACTION_NAP -> STATUS_NAPPING
                 ACTION_DISCARD -> STATUS_CANCELLED
+                // 静音 = 已叫醒（静音重发），不要先记「已放行」再被覆盖
+                ACTION_MUTE -> STATUS_RELEASED
                 else -> STATUS_PASSED
             },
             muted = action == ACTION_MUTE,
             burst = decision.burst,
+            originSilent = originSilent,
             reason = decision.reason,
         )
         DecisionLog.log(sbn.packageName, entity.appName, action, decision.reason)
@@ -123,6 +157,35 @@ class NotiDozeListener : NotificationListenerService() {
                 // 静音 = 撤下原通知，立即用无声渠道重发
                 ReleaseManager.releaseNow(this, listOf(id))
             }
+        }
+    }
+
+    /** 原通知渠道是否静音（importance <= LOW）；读取失败按「有声」处理，避免误吞提示音 */
+    private fun isOriginChannelSilent(sbn: StatusBarNotification): Boolean {
+        val channelId = sbn.notification.channelId ?: return false
+        return try {
+            // NotificationListenerService 只提供按包名取全部渠道，等价于定位指定 channelId
+            val channel = getNotificationChannels(sbn.packageName, sbn.user)
+                ?.firstOrNull { it.id == channelId }
+            channel != null && channel.importance <= NotificationManager.IMPORTANCE_LOW
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** 从 RankingMap 读取重要性（取代已废弃的 Notification.priority）；读取不到按默认处理 */
+    private fun rankingImportance(sbn: StatusBarNotification, map: RankingMap?): Int {
+        val rankingMap = map ?: try {
+            currentRanking
+        } catch (_: Exception) {
+            null
+        } ?: return NotificationManager.IMPORTANCE_DEFAULT
+        val ranking = NotificationListenerService.Ranking()
+        return try {
+            if (rankingMap.getRanking(sbn.key, ranking)) ranking.importance
+            else NotificationManager.IMPORTANCE_DEFAULT
+        } catch (_: Exception) {
+            NotificationManager.IMPORTANCE_DEFAULT
         }
     }
 
@@ -187,5 +250,9 @@ class NotiDozeListener : NotificationListenerService() {
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val MAX_RECONNECT_ATTEMPTS = 5
     }
 }

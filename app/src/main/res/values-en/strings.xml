@@ -3,14 +3,9 @@
     <string name="app_name">NotiDoze</string>
 
     <!-- Bottom nav -->
-    <string name="nav_home">Home</string>
-    <string name="nav_rules">Rules</string>
-    <string name="nav_history">History</string>
-    <string name="nav_analytics">Insights</string>
-
     <!-- Channels -->
     <string name="channel_release">Woken notifications</string>
-    <string name="channel_release_desc">Notifications woken up after napping or released manually arrive here (muted re-posts also use this channel, no sound)</string>
+    <string name="channel_release_desc">Notifications released when a nap ends or when woken manually. Uses the system default sound and vibration.</string>
     <string name="channel_mute">Muted re-posts</string>
     <string name="channel_mute_desc">Muted notifications are re-posted silently here, low importance without heads-up</string>
     <string name="channel_placeholder">Nap placeholder</string>
@@ -45,9 +40,6 @@
     <string name="next_wake_label">Next wake-up</string>
     <string name="no_napping">Nothing napping right now</string>
     <string name="wake_in_minutes_fmt">Waking %2$d notifications in about %1$d min</string>
-    <string name="stat_napping">Napping</string>
-    <string name="stat_passed_today">Passed today</string>
-    <string name="stat_released_today">Woken today</string>
     <string name="paused_until_fmt">Napping paused until %1$s</string>
     <string name="resume_nap">Resume napping</string>
 
@@ -228,39 +220,6 @@
     <string name="keyword_rule_delete_confirm_text">Delete this keyword rule?</string>
 
     <!-- AI -->
-    <string name="ai_title">AI features</string>
-    <string name="ai_enable">AI integration</string>
-    <string name="ai_enable_desc">Connect an OpenAI-compatible service so AI can assist judging and rule suggestions</string>
-    <string name="ai_base_url">Base URL</string>
-    <string name="ai_base_url_hint">e.g. https://api.openai.com/v1</string>
-    <string name="ai_api_key">API Key</string>
-    <string name="ai_model">Model (e.g. gpt-4o-mini)</string>
-    <string name="ai_save">Save config</string>
-    <string name="ai_saved">Saved</string>
-    <string name="ai_judge_enable">AI importance judge</string>
-    <string name="ai_judge_desc">AI evaluates napping notifications; important ones wake up immediately. On failure the original schedule applies. AI can only wake up earlier — it never delays anything</string>
-    <string name="ai_send_scope">Content sent to AI</string>
-    <string name="ai_test">Test connection</string>
-    <string name="ai_test_ok">Connection OK</string>
-    <string name="ai_test_fail">Failed: %1$s</string>
-    <string name="ai_privacy_warn">Note: enabling this sends related notification content to the AI service above (stored locally only)</string>
-    <string name="ai_not_configured">AI not enabled or configured (Home → Advanced → AI features)</string>
-    <string name="ai_advice">AI suggestions</string>
-    <string name="ai_advice_loading">Analyzing recent notifications…</string>
-    <string name="ai_advice_empty">No usable suggestions</string>
-    <string name="ai_advice_fail">Failed: %1$s</string>
-    <string name="ai_advice_retry">Retry</string>
-    <string name="ai_adopt">Adopt</string>
-    <string name="ai_adopted">Adopted</string>
-    <string name="ai_chat_title">Notification AI assistant</string>
-    <string name="ai_chat_entry">AI assistant</string>
-    <string name="ai_chat_entry_desc">Ask questions and analyze disruption patterns based on recent records</string>
-    <string name="ai_chat_open">Start chat</string>
-    <string name="ai_chat_input">Type a question…</string>
-    <string name="ai_chat_send">Send</string>
-    <string name="ai_chat_clear">Clear chat</string>
-    <string name="ai_chat_empty">Ask me things like: "What kinds of notifications are most common?", "Which apps disturb me most?", "Summarize important messages I missed today"</string>
-
     <!-- Decision reasons -->
     <string name="nap_reason_fmt">Napping because: %1$s</string>
     <string name="pass_reason_fmt">Passed because: %1$s</string>
@@ -313,9 +272,6 @@
     <string name="app_keyword_add">Add keyword rule</string>
     <string name="kw_rule_disabled">Disabled</string>
     <string name="window_global_desc">Follows the global "Napping hours" on Home; a custom or inverse window on this rule takes precedence</string>
-    <string name="more_expand">More settings</string>
-    <string name="more_collapse">Collapse more settings</string>
-    <string name="diag_ai">AI importance judge</string>
     <string name="rule_new">New rule</string>
     <string name="rule_edit">Edit rule</string>
     <string name="rule_order_hint">Rules match top-down; the first hit wins, otherwise global fallback applies</string>
@@ -335,7 +291,6 @@
     <string name="quick_wake_all">Wake all</string>
     <string name="section_pass_conditions">Pass conditions</string>
     <string name="section_fallback">Global fallback</string>
-    <string name="section_look_ai">Appearance &amp; AI</string>
     <string name="move_top">Move to top</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
@@ -346,11 +301,6 @@
     <string name="fallback_burst_fmt">Burst guard: %1$s</string>
     <string name="on">On</string>
     <string name="off">Off</string>
-    <string name="tab_home">Home</string>
-    <string name="tab_analytics">Messages</string>
-    <string name="subtab_stats">Stats</string>
-    <string name="subtab_history">Records</string>
-    <string name="settings_title">Settings</string>
     <string name="back">Back</string>
     <string name="settings_section_strategy">Interception strategy</string>
     <string name="settings_section_data">Data</string>
@@ -374,18 +324,7 @@
     <string name="more_actions">More actions</string>
     <string name="open_failed">Cannot open this app</string>
     <string name="inbox_summary_fmt">%1$d napping · next wake %2$s</string>
-    <string name="subtab_ai">AI analysis</string>
-    <string name="stat_overview_fmt">%1$d in 7 days · %2$d today</string>
-    <string name="ai_analysis_title">AI message analysis</string>
-    <string name="ai_analysis_desc">Pick a time range and apps, then chat with AI about your notifications: who is disturbing you, what you missed, and which rules to add</string>
-    <string name="ai_analysis_start">Start AI chat</string>
-    <string name="range_today">Today</string>
-    <string name="range_7d">7 days</string>
-    <string name="range_30d">30 days</string>
     <string name="range_all">All time</string>
-    <string name="range_all_apps">All apps</string>
-    <string name="rule_ai">AI importance</string>
-    <string name="rule_ai_desc">AI decides importance on hit: important wakes immediately, otherwise naps normally</string>
     <string name="settings_section_nap">Napping</string>
     <string name="master_on_short">On</string>
     <string name="master_off_short">Paused</string>
@@ -401,10 +340,6 @@
     <string name="master_off_hint">Turn the master switch on to start napping new notifications</string>
     <string name="rules_subtitle_fmt">%1$d rules · first hit wins, long-press to reorder</string>
     <string name="fallback_summary_fmt">When no rule matches: nap %1$s</string>
-    <string name="stat_week_label">Last 7 days</string>
-    <string name="stat_today_label">Today</string>
-    <string name="action_ai_short">AI</string>
-    <string name="ai_chat_action">AI chat</string>
     <string name="inbox_wake_at">wake</string>
 
     <!-- Modes & messages -->
@@ -452,8 +387,6 @@
     <string name="action_discard_desc">Remove the notification: no alert, no nap, record kept in Messages</string>
     <string name="status_discarded">Dismissed</string>
     <string name="behavior_discard">Always dismiss</string>
-    <string name="tab_more">More</string>
-    <string name="more_title">More</string>
     <string name="messages_title">Messages</string>
     <string name="messages_all_title">All messages</string>
     <string name="messages_empty">No messages yet</string>
@@ -466,16 +399,7 @@
     <string name="app_message_empty">No messages from this app yet</string>
 
     <!-- Analytics -->
-    <string name="analytics_title">Messages</string>
-    <string name="weekly_title">Last 7 days</string>
     <string name="empty_records">No notification records yet</string>
-    <string name="top_apps_title">Most disruptive apps</string>
-    <string name="total_fmt">%1$d total</string>
-    <string name="stat_line_fmt">Nap %1$d · Pass %2$d · Wake %3$d</string>
-    <string name="legend_nap">Nap</string>
-    <string name="legend_pass">Pass</string>
-    <string name="legend_wake">Wake</string>
-
     <!-- CSV export -->
     <string name="csv_header">Status,App,Package,Title,Text,Arrived,Planned wake,Woken at,Muted</string>
     <string name="status_napping">Napping</string>
@@ -484,4 +408,83 @@
     <string name="status_cancelled">Discarded</string>
     <string name="yes">Yes</string>
     <string name="no">No</string>
+    <string name="perm_checklist_title">Wake-up reliability check</string>
+    <string name="perm_checklist_desc">The items below are not ready; notifications may not be intercepted or wake-ups may be delayed.</string>
+    <string name="perm_autostart">Vendor auto-start</string>
+    <string name="perm_autostart_desc_fmt">%1$s restricts background auto-start. Allow %2$s to auto-start and run in the background.</string>
+    <string name="perm_alarm_delayed">Exact alarms not granted; wake-ups may be delayed</string>
+    <string name="channel_release_silent">Wake-up (silent)</string>
+    <string name="channel_release_silent_desc">Used when the original notification channel was silent, so wake-ups stay silent.</string>
+    <string name="export_privacy_title">Before exporting</string>
+    <string name="export_privacy_text">The CSV is plain text and contains notification titles and content. Keep it safe and review it before sharing.</string>
+    <string name="export_done">Exported</string>
+    <string name="export_failed">Export failed, please retry</string>
+
+    <!-- Home permission checklist & mode switching -->
+    <string name="perm_progress_fmt">%1$d of %2$d done</string>
+    <string name="perm_optional_label">Optional</string>
+    <string name="perm_required_label">Required</string>
+    <string name="perm_background">Background &amp; autostart</string>
+    <string name="perm_summary_fmt">%1$d item(s) left</string>
+    <string name="perm_expand">Expand</string>
+    <string name="perm_collapse">Collapse</string>
+    <string name="perm_vendor_unknown">Not set</string>
+    <string name="perm_optional_note">Optional: snoozing and wake-ups work without it</string>
+    <string name="pause_confirm_title">Pausing wakes notifications now</string>
+    <string name="pause_confirm_text_fmt">%1$d notification(s) are napping. Pausing wakes them immediately; new notifications pass through afterwards.</string>
+    <string name="pause_and_wake">Pause and wake</string>
+    <string name="snackbar_paused_fmt">Paused until %1$s</string>
+    <string name="snackbar_end_pause">End pause</string>
+    <string name="snackbar_master_auto_on">Snoozing turned on automatically</string>
+    <string name="cleared_count_fmt">Cleared %1$d item(s)</string>
+    <string name="undo">Undo</string>
+
+    <!-- History -->
+    <string name="history_today">Today</string>
+    <string name="history_yesterday">Yesterday</string>
+    <string name="history_date_pattern">MMM d</string>
+    <string name="date_time_fmt">%1$s %2$s</string>
+
+    <!-- Rule editor -->
+    <string name="rule_cat_any">Any</string>
+    <string name="calendar_perm_warning">Calendar permission is missing, calendar rules cannot be saved</string>
+    <string name="perm_go_grant">Grant</string>
+    <string name="burst_window_label">Window</string>
+    <string name="burst_count_label">Threshold</string>
+    <string name="empty_rule_confirm_title">Save this rule?</string>
+    <string name="empty_rule_confirm_text">No conditions are set. It will apply to all apps once saved.</string>
+    <string name="empty_rule_confirm_action">Save anyway</string>
+    <string name="rule_position_fmt">Rule %1$d</string>
+
+    <!-- Widget & tile -->
+    <string name="widget_mode_paused_fmt">Paused until %1$s</string>
+    <string name="widget_mode_focus_fmt">Focus until %1$s</string>
+    <string name="tile_label_napping">Snoozing</string>
+    <string name="tile_label_paused">Paused</string>
+
+    <!-- Diagnostics & global usability -->
+    <string name="diag_copy">Copy diagnostics</string>
+    <string name="diag_copied">Copied to clipboard</string>
+    <string name="diag_copy_failed">Copy failed</string>
+    <string name="diag_selftest_ok_fmt">Chain OK (%1$s)</string>
+    <string name="diag_selftest_fail">Self-test not triggered</string>
+    <string name="diag_selftest_wait">Running self-test…</string>
+    <string name="secs_fmt">%1$s s</string>
+    <string name="dot_fmt">%1$s · %2$s</string>
+    <string name="count_overflow">99+</string>
+
+    <!-- History: contextual bar / day groups / empty states / export confirm -->
+    <string name="deselect_all">Deselect all</string>
+    <string name="row_long_press_select">Select</string>
+    <string name="no_match_title">No matching records</string>
+    <string name="no_match_desc">Try another keyword, or clear the current search and filters</string>
+    <string name="clear_filters">Clear search &amp; filters</string>
+    <string name="export_confirm_fmt">Exporting %1$d item(s) from the current filter (includes notification text)</string>
+
+    <!-- Extra: inline app tag / calendar permission note / diagnostic action names -->
+    <string name="app_tag_fmt">· %1$s</string>
+    <string name="perm_calendar_desc">Only needed for calendar-linked rules</string>
+    <string name="log_action_pass">Passed</string>
+    <string name="log_action_mute">Muted</string>
+    <string name="log_action_nap">Napping</string>
 </resources>

@@ -79,6 +79,7 @@ import com.notidoze.app.data.STATUS_PASSED
 import com.notidoze.app.data.STATUS_RELEASED
 import com.notidoze.app.release.ReleaseManager
 import com.notidoze.app.util.AppUtils
+import com.notidoze.app.util.TimeFmt
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -169,8 +170,9 @@ private fun AppCell(app: AppSummary, onClick: () -> Unit) {
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 ) {
                     Text(
-                        if (app.total > 99) "99+" else "${app.total}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        if (app.total > 99) stringResource(R.string.count_overflow)
+                        else "${app.total}",
+                        style = MaterialTheme.typography.labelSmall,
                         color = if (app.napping > 0) MaterialTheme.colorScheme.onPrimary
                         else MaterialTheme.colorScheme.onSecondaryContainer,
                     )
@@ -486,7 +488,7 @@ private fun StatusBadge(
     ) {
         Text(
             stringResource(label),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            style = MaterialTheme.typography.labelSmall,
             color = textColor,
         )
     }
@@ -582,6 +584,7 @@ private fun AppBehaviorDialog(pkg: String, appName: String, onDismiss: () -> Uni
                             )
                         )
                     }
+                    container.ruleEngine.invalidateCache()
                 }
                 onDismiss()
             }) { Text(stringResource(R.string.save)) }
@@ -592,5 +595,5 @@ private fun AppBehaviorDialog(pkg: String, appName: String, onDismiss: () -> Uni
     )
 }
 
-private fun fmtTime(ts: Long): String =
-    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
+@Composable
+private fun fmtTime(ts: Long): String = TimeFmt.clock(LocalContext.current, ts)
