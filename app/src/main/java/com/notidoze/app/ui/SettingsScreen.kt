@@ -9,6 +9,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -46,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -77,29 +81,12 @@ fun SettingsSection() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val listenerGranted = remember(resumeTick) {
-        Settings.Secure.getString(
-            context.contentResolver, "enabled_notification_listeners"
-        )?.contains(context.packageName) == true
-    }
-    val postGranted = remember(resumeTick) {
-        Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
-            context, Manifest.permission.POST_NOTIFICATIONS
-        ) == PackageManager.PERMISSION_GRANTED
-    }
-    val exactGranted = remember(resumeTick) {
-        Build.VERSION.SDK_INT < 31 ||
-            context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() != false
-    }
-    val batteryGranted = remember(resumeTick) {
-        context.getSystemService(PowerManager::class.java)
-            ?.isIgnoringBatteryOptimizations(context.packageName) == true
-    }
-    val calendarGranted = remember(resumeTick) {
-        ContextCompat.checkSelfPermission(
-            context, Manifest.permission.READ_CALENDAR
-        ) == PackageManager.PERMISSION_GRANTED
-    }
+    val permissions = remember(resumeTick) { container.permissions.snapshot() }
+    val listenerGranted = permissions.listener
+    val postGranted = permissions.notificationPost
+    val exactGranted = permissions.exactAlarm
+    val batteryGranted = permissions.batteryUnrestricted
+    val calendarGranted = permissions.calendar
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { resumeTick++ }
@@ -129,6 +116,7 @@ fun SettingsSection() {
                     PermissionRow(
                         title = stringResource(R.string.perm_listener),
                         granted = listenerGranted,
+                        required = true,
                         onOpen = { safeStart(AppUtils.notificationListenerSettings()) },
                     )
                     if (Build.VERSION.SDK_INT >= 33) {
@@ -136,6 +124,7 @@ fun SettingsSection() {
                         PermissionRow(
                             title = stringResource(R.string.perm_post),
                             granted = postGranted,
+                            required = true,
                             onOpen = { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                         )
                     }
@@ -143,18 +132,28 @@ fun SettingsSection() {
                     PermissionRow(
                         title = stringResource(R.string.perm_alarm),
                         granted = exactGranted,
+                        required = true,
+                        hint = if (exactGranted) null
+                        else stringResource(R.string.perm_alarm_delayed),
                         onOpen = { safeStart(AppUtils.exactAlarmSettings(context)) },
                     )
                     HorizontalDivider()
                     PermissionRow(
-                        title = stringResource(R.string.perm_battery),
+                        title = stringResource(R.string.perm_background),
                         granted = batteryGranted,
-                        onOpen = { safeStart(AppUtils.batteryOptimizationIntent(context)) },
+                        required = false,
+                        hint = stringResource(R.string.vendor_battery_desc),
+                        onOpen = {
+                            // 与首页同一入口：厂商管理页优先，内部回退通用电池优化设置
+                            safeStart(AppUtils.vendorBatteryIntent(context))
+                        },
                     )
                     HorizontalDivider()
                     PermissionRow(
                         title = stringResource(R.string.perm_calendar),
                         granted = calendarGranted,
+                        required = false,
+                        desc = stringResource(R.string.perm_calendar_desc),
                         onOpen = { calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR) },
                     )
                 }
@@ -276,22 +275,29 @@ fun SettingsSection() {
             // ── 诊断与关于 ──
             SectionHeader(stringResource(R.string.settings_section_about))
             Card {
-                Column(
+                Row(
                     Modifier
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .fillMaxWidth()
+                        .clickable { diagOpen = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        stringResource(R.string.diag_title),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        stringResource(R.string.diag_entry_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedButton(onClick = { diagOpen = true }) {
-                        Text(stringResource(R.string.diag_title))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            stringResource(R.string.diag_title),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            stringResource(R.string.diag_entry_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             Card {
@@ -313,29 +319,74 @@ fun SettingsSection() {
         }
 }
 
-/** 权限行：名称 + 状态 + 未开启时的入口 */
+/** 权限行：名称 + 必需/可选 + 状态 + 未开启时的入口 */
 @Composable
-private fun PermissionRow(title: String, granted: Boolean, onOpen: () -> Unit) {
+private fun PermissionRow(
+    title: String,
+    granted: Boolean,
+    required: Boolean,
+    hint: String? = null,
+    desc: String? = null,
+    onOpen: () -> Unit,
+) {
+    val badge = stringResource(
+        if (required) R.string.perm_required_label else R.string.perm_optional_label
+    )
+    val state = stringResource(if (granted) R.string.perm_state_on else R.string.perm_state_off)
+    // 可选权限未开启用中性色，只有必需权限缺失才用 error
+    val stateColor = when {
+        granted -> MaterialTheme.colorScheme.primary
+        required -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val stateDesc = stringResource(R.string.dot_fmt, badge, state)
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .semantics(mergeDescendants = true) { stateDescription = stateDesc },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                if (!required) {
+                    Text(
+                        stringResource(R.string.perm_optional_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
             Text(
-                stringResource(
-                    if (granted) R.string.perm_state_on else R.string.perm_state_off
-                ),
+                state,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (granted) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.error,
+                color = stateColor,
             )
+            desc?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!granted && hint != null) {
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (!granted) {
             TextButton(onClick = onOpen) {
-                Text(stringResource(R.string.grant_action))
+                Text(
+                    stringResource(R.string.grant_action),
+                    color = if (required) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
             }
         }
     }
