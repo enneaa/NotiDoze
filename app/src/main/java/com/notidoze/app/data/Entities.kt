@@ -1,5 +1,6 @@
 package com.notidoze.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -55,6 +56,9 @@ data class NotificationEntity(
     val status: Int = STATUS_NAPPING,
     /** 静音放行标记（拦截后立即无声重发） */
     val muted: Boolean = false,
+    /** 原通知渠道本身是否静音（叫醒时据此选择有声 / 静默渠道） */
+    @ColumnInfo(defaultValue = "0")
+    val originSilent: Boolean = false,
     /** 防轰炸标记（同应用刷屏超阈值，强制打盹到窗口末尾） */
     val burst: Boolean = false,
     /** 决策原因码（Reasons），用于历史详情可解释展示 */

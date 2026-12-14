@@ -96,13 +96,33 @@ object AppUtils {
     fun notificationListenerSettings(): Intent =
         Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
 
-    fun exactAlarmSettings(context: Context): Intent? =
-        if (Build.VERSION.SDK_INT >= 31) {
-            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
-        } else null
+    /** 精确闹钟授权页；ROM 未提供该页面时回退到应用详情页 */
+    fun exactAlarmSettings(context: Context): Intent? {
+        if (Build.VERSION.SDK_INT < 31) return null
+        val intent = Intent(
+            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+            Uri.parse("package:${context.packageName}"),
+        )
+        val resolves = try {
+            intent.resolveActivity(context.packageManager) != null
+        } catch (_: Exception) {
+            false
+        }
+        return if (resolves) intent else appDetailsSettings(context.packageName)
+    }
 
-    fun batteryOptimizationIntent(context: Context): Intent =
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+    fun batteryOptimizationIntent(context: Context): Intent {
+        val intent = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:${context.packageName}"),
+        )
+        val resolves = try {
+            intent.resolveActivity(context.packageManager) != null
+        } catch (_: Exception) {
+            false
+        }
+        return if (resolves) intent else Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+    }
 
     fun appDetailsSettings(pkg: String): Intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
