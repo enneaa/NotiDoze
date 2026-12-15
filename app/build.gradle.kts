@@ -39,6 +39,10 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        // Robolectric 迁移测试需要读取 app 的 manifest / 资源
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
@@ -63,4 +67,7 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     testImplementation("junit:junit:4.13.2")
+    // Room 迁移测试需要真实 SQLite，仅在 JVM 单测中引入 Robolectric
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
 }

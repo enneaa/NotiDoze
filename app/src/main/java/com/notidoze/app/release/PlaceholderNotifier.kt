@@ -25,8 +25,7 @@ object PlaceholderNotifier {
     suspend fun update(context: Context) = withContext(Dispatchers.IO) {
         val container = (context.applicationContext as NotiDozeApp).container
         val settings = container.settings.current()
-        val dao = container.database.digestDao()
-        val count = dao.pendingCount()
+        val count = container.notifications.pendingCount()
         val paused = settings.sessionMode == com.notidoze.app.data.SESSION_PAUSE &&
             settings.sessionUntil > System.currentTimeMillis()
 
@@ -35,7 +34,7 @@ object PlaceholderNotifier {
             return@withContext
         }
 
-        val next = dao.nextReleaseAt()
+        val next = container.notifications.nextReleaseAt()
         val title = if (paused) {
             context.getString(R.string.placeholder_paused)
         } else {
@@ -46,7 +45,7 @@ object PlaceholderNotifier {
             next == null -> context.getString(R.string.placeholder_tap_view)
             else -> context.getString(
                 R.string.next_wake_fmt,
-                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(next)),
+                com.notidoze.app.util.TimeFmt.clock(context, next),
             )
         }
         val openApp = PendingIntent.getActivity(
