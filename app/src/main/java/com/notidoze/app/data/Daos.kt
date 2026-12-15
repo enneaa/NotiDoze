@@ -174,8 +174,15 @@ interface RuleDao {
     @Query("SELECT * FROM rules WHERE appDefault = 0 ORDER BY createdAt, id")
     fun allFlow(): Flow<List<RuleEntity>>
 
+    @Query("SELECT * FROM rules WHERE id = :id")
+    suspend fun byId(id: Long): RuleEntity?
+
     @Query("SELECT * FROM rules WHERE appDefault = 1")
     suspend fun appDefaults(): List<RuleEntity>
+
+    /** 应用默认行为：规则页「应用默认行为」小节数据源 */
+    @Query("SELECT * FROM rules WHERE appDefault = 1 ORDER BY packages")
+    fun appDefaultsFlow(): Flow<List<RuleEntity>>
 
     @Query("SELECT * FROM rules WHERE appDefault = 1 AND packages = :pkg LIMIT 1")
     suspend fun appDefaultFor(pkg: String): RuleEntity?

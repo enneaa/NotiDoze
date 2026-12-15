@@ -54,7 +54,12 @@ class SettingsRepository(private val context: Context) : SettingsPort {
         val CALENDAR_LINKED = booleanPreferencesKey("calendar_linked")
         val THEME_MODE = intPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
-        val BUILTIN_SEEDED = booleanPreferencesKey("builtin_seeded_v1")
+
+        /** 版本化 seed 标记：0=未 seed、1=旧版、2=当前版 */
+        val BUILTIN_SEED_VERSION = intPreferencesKey("builtin_seed_version")
+
+        /** 旧布尔标记，仅用于把老用户识别为「已 seed 过旧版（1）」 */
+        val BUILTIN_SEEDED_LEGACY = booleanPreferencesKey("builtin_seeded_v1")
     }
 
     override val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -78,15 +83,12 @@ class SettingsRepository(private val context: Context) : SettingsPort {
             batteryHintDismissed = p[Keys.BATTERY_HINT] ?: false,
             bypassPackages = p[Keys.BYPASS_PACKAGES] ?: "",
             keywordMatchScope = p[Keys.KEYWORD_SCOPE] ?: 0,
-            highPriorityBypass = p[Keys.HIGH_PRIORITY] ?: false,
             scheduleInverse = p[Keys.SCHEDULE_INVERSE] ?: false,
-            dndLinked = p[Keys.DND_LINKED] ?: false,
-            ringerLinked = p[Keys.RINGER_LINKED] ?: false,
-            screenLinked = p[Keys.SCREEN_LINKED] ?: false,
-            calendarLinked = p[Keys.CALENDAR_LINKED] ?: false,
             themeMode = p[Keys.THEME_MODE] ?: 0,
             dynamicColor = p[Keys.DYNAMIC_COLOR] ?: true,
-            builtinSeeded = p[Keys.BUILTIN_SEEDED] ?: false,
+            // 旧布尔标记 true 视为「旧版已 seed（1）」，避免老用户被当成新装重新补种
+            builtinSeedVersion = p[Keys.BUILTIN_SEED_VERSION]
+                ?: if (p[Keys.BUILTIN_SEEDED_LEGACY] == true) 1 else 0,
         )
     }
 
@@ -141,21 +143,29 @@ class SettingsRepository(private val context: Context) : SettingsPort {
 
     suspend fun setKeywordMatchScope(v: Int) = context.dataStore.edit { it[Keys.KEYWORD_SCOPE] = v }
 
+    @Deprecated("规则收敛后不再使用：高优先级穿透改为「新建规则」模板")
     suspend fun setHighPriorityBypass(v: Boolean) = context.dataStore.edit { it[Keys.HIGH_PRIORITY] = v }
 
     suspend fun setScheduleInverse(v: Boolean) = context.dataStore.edit { it[Keys.SCHEDULE_INVERSE] = v }
 
+    @Deprecated("规则收敛后不再使用：勿扰联动由内置规则承载")
     suspend fun setDndLinked(v: Boolean) = context.dataStore.edit { it[Keys.DND_LINKED] = v }
 
+    @Deprecated("规则收敛后不再使用：铃声联动改为新建规则模板")
     suspend fun setRingerLinked(v: Boolean) = context.dataStore.edit { it[Keys.RINGER_LINKED] = v }
 
+    @Deprecated("规则收敛后不再使用：屏幕联动改为新建规则模板")
     suspend fun setScreenLinked(v: Boolean) = context.dataStore.edit { it[Keys.SCREEN_LINKED] = v }
 
+    @Deprecated("规则收敛后不再使用：日历联动改为新建规则模板")
     suspend fun setCalendarLinked(v: Boolean) = context.dataStore.edit { it[Keys.CALENDAR_LINKED] = v }
 
     suspend fun setThemeMode(v: Int) = context.dataStore.edit { it[Keys.THEME_MODE] = v }
 
     suspend fun setDynamicColor(v: Boolean) = context.dataStore.edit { it[Keys.DYNAMIC_COLOR] = v }
 
-    suspend fun setBuiltinSeeded(v: Boolean) = context.dataStore.edit { it[Keys.BUILTIN_SEEDED] = v }
+    /** 记录内置规则 seed 代次：0=未 seed、1=旧版、2=当前版 */
+    suspend fun setBuiltinSeedVersion(v: Int) = context.dataStore.edit {
+        it[Keys.BUILTIN_SEED_VERSION] = v
+    }
 }

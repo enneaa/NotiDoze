@@ -36,6 +36,11 @@ class RoomRuleRepository(database: AppDatabase) : RuleRepository {
     override suspend fun appDefaultFor(packageName: String): RuleDraft? =
         dao.appDefaultFor(packageName)?.toDraft()
 
+    override fun observeAppDefaults(): Flow<List<RuleDraft>> =
+        dao.appDefaultsFlow().map { list -> list.map { it.toDraft() } }
+
+    override suspend fun draftById(id: Long): RuleDraft? = dao.byId(id)?.toDraft()
+
     override suspend fun ordinalOf(id: Long): Int {
         if (id <= 0) return 0
         val index = dao.all().indexOfFirst { it.id == id }

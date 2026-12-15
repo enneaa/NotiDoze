@@ -87,7 +87,10 @@ object DecisionEngine {
             matchedRuleId = rule.id,
             rule = rule,
         )
-        return ActionRegistry.plan(rule.action, planning)
+        val decision = ActionRegistry.plan(rule.action, planning)
+        // 内置规则命中：原因码按 seedKey 归一，便于详情展示「内置：勿扰联动」
+        val builtinReason = rule.builtinReason()
+        return if (builtinReason != null) decision.copy(reason = builtinReason) else decision
     }
 
     private fun Rule.matches(ctx: EvaluationContext): Boolean =

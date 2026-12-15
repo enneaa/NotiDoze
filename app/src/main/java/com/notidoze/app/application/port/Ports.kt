@@ -84,6 +84,12 @@ interface RuleRepository {
 
     suspend fun appDefaultFor(packageName: String): RuleDraft?
 
+    /** 应用默认行为（消息页按应用设置的兜底动作），规则页只读展示 */
+    fun observeAppDefaults(): Flow<List<RuleDraft>>
+
+    /** 按 id 取一条规则（详情里区分内置 / 自定义） */
+    suspend fun draftById(id: Long): RuleDraft?
+
     /** 命中规则在规则列表中的序号（1 起；规则已被删除返回 0），用于详情展示，避免暴露数据库 id */
     suspend fun ordinalOf(id: Long): Int
 

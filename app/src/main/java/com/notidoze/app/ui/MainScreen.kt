@@ -34,11 +34,17 @@ import kotlinx.coroutines.launch
 fun MainScreen() {
     var openApp by remember { mutableStateOf<AppSummary?>(null) }
     var openAll by remember { mutableStateOf(false) }
+    var openRules by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     if (openAll) {
         HistoryView(onBack = { openAll = false })
+        return
+    }
+
+    if (openRules) {
+        RulesView(onBack = { openRules = false })
         return
     }
 
@@ -55,6 +61,7 @@ fun MainScreen() {
         HomeScreen(
             onOpenApp = { openApp = it },
             onOpenAll = { openAll = true },
+            onOpenRules = { openRules = true },
             onMessage = { message, actionLabel, onAction ->
                 scope.launch {
                     val result = snackbar.showSnackbar(
@@ -77,6 +84,7 @@ fun MainScreen() {
 @Composable
 fun ScreenScaffold(
     title: String,
+    navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     fab: @Composable () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
@@ -92,6 +100,7 @@ fun ScreenScaffold(
                         fontWeight = FontWeight.SemiBold,
                     )
                 },
+                navigationIcon = navigationIcon,
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,

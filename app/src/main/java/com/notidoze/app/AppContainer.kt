@@ -10,20 +10,11 @@ import com.notidoze.app.application.port.CalendarGateway
 import com.notidoze.app.application.port.NotificationRepository
 import com.notidoze.app.application.port.PermissionGateway
 import com.notidoze.app.application.port.RuleRepository
-import com.notidoze.app.data.ACTION_NAP
 import com.notidoze.app.data.ACTION_PASS
 import com.notidoze.app.data.AppDatabase
 import com.notidoze.app.data.RoomNotificationRepository
 import com.notidoze.app.data.RoomRuleRepository
-import com.notidoze.app.data.SYSCOND_BURST
-import com.notidoze.app.data.SYSCOND_CALENDAR
-import com.notidoze.app.data.SYSCOND_DND
-import com.notidoze.app.data.SYSCOND_HIGH_PRIORITY
-import com.notidoze.app.data.SYSCOND_RINGER
-import com.notidoze.app.data.SYSCOND_SCREEN_ON
 import com.notidoze.app.data.SettingsRepository
-import com.notidoze.app.data.WINDOW_CUSTOM
-import com.notidoze.app.data.WINDOW_INVERSE
 import com.notidoze.app.domain.model.RuleDraft
 import com.notidoze.app.platform.AndroidCalendarGateway
 import com.notidoze.app.platform.AndroidPermissionGateway
@@ -34,7 +25,11 @@ import com.notidoze.app.release.AndroidAlarmScheduler
 import com.notidoze.app.release.AndroidDisplayPort
 import com.notidoze.app.release.AndroidWakeUpPresenter
 import com.notidoze.app.release.PendingIntentCache
+import com.notidoze.app.rules.BuiltinRules
 import com.notidoze.app.rules.RuleEngine
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** 手动轻量 DI 容器：唯一组装点，UI/平台层只拿接口 */
 class AppContainer(context: Context) {
@@ -46,7 +41,11 @@ class AppContainer(context: Context) {
         AppDatabase::class.java,
         "notidoze.db"
     )
-        .addMigrations(AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13)
+        .addMigrations(
+            AppDatabase.MIGRATION_11_12,
+            AppDatabase.MIGRATION_12_13,
+            AppDatabase.MIGRATION_13_14,
+        )
         .build()
 
     val settings = SettingsRepository(appContext)
@@ -114,85 +113,48 @@ class AppContainer(context: Context) {
         }
     }
 
+    /** 老用户整理的一次性结果提示（>0 表示移出了多少条旧内置） */
+    private val _builtinMigrationNotice = MutableStateFlow(0)
+    val builtinMigrationNotice: StateFlow<Int> = _builtinMigrationNotice.asStateFlow()
+
+    fun consumeBuiltinMigrationNotice() {
+        _builtinMigrationNotice.value = 0
+    }
+
     /**
-     * 一次性写入内置规则：与自定义规则完全同构，只是预置好条件与动作。
-     * 顺序（createdAt）即优先级：联动/穿透在前，时段/防轰炸作为兜底在后。
-     * 整个过程放在事务里并做幂等检查，避免中途失败留下半套规则。
+     * 内置规则收敛入口（幂等，按内置 seed 版本执行）：
+     * - v0 新装：seed 当前 3 条 + 旧「排除应用」按包生成的内置；
+     * - v1 老用户：按字段指纹只标记未修改的旧内置，未修改且未启用的 4 条已删除内置移出列表；
+     * - v2：已完成，直接返回。
+     * 返回值用于一次性结果提示（0 表示无需提示）。
      */
-    suspend fun seedBuiltinRulesIfNeeded() {
-        if (settings.current().builtinSeeded) return
+    suspend fun seedBuiltinRulesIfNeeded(): Int {
         val s = settings.current()
-        // 幂等：已有任何规则说明已经写过（或用户已自建），只补标记
-        if (rules.drafts().isNotEmpty()) {
-            settings.setBuiltinSeeded(true)
-            return
-        }
-        val base = System.currentTimeMillis()
-        val head = base - 60_000
-        val drafts = mutableListOf(
-            RuleDraft(
-                enabled = s.dndLinked,
-                systemCondition = SYSCOND_DND,
-                action = ACTION_PASS,
-                createdAt = head + 1,
-            ),
-            RuleDraft(
-                enabled = s.ringerLinked,
-                systemCondition = SYSCOND_RINGER,
-                action = ACTION_PASS,
-                createdAt = head + 2,
-            ),
-            RuleDraft(
-                enabled = s.screenLinked,
-                systemCondition = SYSCOND_SCREEN_ON,
-                action = ACTION_PASS,
-                createdAt = head + 3,
-            ),
-            RuleDraft(
-                enabled = s.highPriorityBypass,
-                systemCondition = SYSCOND_HIGH_PRIORITY,
-                action = ACTION_PASS,
-                createdAt = head + 4,
-            ),
-            RuleDraft(
-                enabled = s.calendarLinked,
-                systemCondition = SYSCOND_CALENDAR,
-                action = ACTION_NAP,
-                createdAt = head + 5,
-            ),
-        )
-        // 旧版「排除应用」→ 每个应用一条放行规则
-        s.bypassPackages.split(',', '，', ';', '；', '\n')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .forEachIndexed { i, pkg ->
-                drafts += RuleDraft(
-                    enabled = true,
-                    packages = pkg,
-                    action = ACTION_PASS,
-                    createdAt = head + 6 + i,
-                )
+        return when (s.builtinSeedVersion) {
+            BuiltinRules.SEED_VERSION_CURRENT -> 0
+
+            BuiltinRules.SEED_VERSION_LEGACY -> {
+                val plan = BuiltinRules.planLegacyReconcile(rules.drafts())
+                plan.updates.forEach { rules.save(it) }
+                plan.deleteIds.forEach { rules.delete(it) }
+                settings.setBuiltinSeedVersion(BuiltinRules.SEED_VERSION_CURRENT)
+                if (plan.removedFromList > 0) {
+                    _builtinMigrationNotice.value = plan.removedFromList
+                }
+                plan.removedFromList
             }
-        // 打盹时段：时段外放行（CUSTOM = 时段外生效）；反向则时段内放行
-        drafts += RuleDraft(
-            enabled = s.scheduleEnabled,
-            action = ACTION_PASS,
-            windowMode = if (s.scheduleInverse) WINDOW_INVERSE else WINDOW_CUSTOM,
-            windowStartMin = s.scheduleStartMin,
-            windowEndMin = s.scheduleEndMin,
-            createdAt = base + 3_000_000,
-        )
-        // 防轰炸：同应用窗口内超过阈值 → 打盹到窗口末尾
-        drafts += RuleDraft(
-            enabled = s.burstEnabled,
-            systemCondition = SYSCOND_BURST,
-            burstWindowMin = s.burstWindowMin,
-            burstCount = s.burstMaxCount,
-            action = ACTION_NAP,
-            createdAt = base + 3_000_001,
-        )
-        rules.saveAll(drafts)
-        settings.setBuiltinSeeded(true)
+
+            else -> {
+                // 不以「已有任意规则」作为跳过条件；同 seedKey 已存在时自动跳过，保证幂等
+                val seeds = BuiltinRules.mergeSeeds(
+                    existing = rules.drafts(),
+                    seeds = BuiltinRules.newInstallSeeds(s, System.currentTimeMillis()),
+                )
+                if (seeds.isNotEmpty()) rules.saveAll(seeds)
+                settings.setBuiltinSeedVersion(BuiltinRules.SEED_VERSION_CURRENT)
+                0
+            }
+        }
     }
 
     /** 一次性迁移：旧「全局关键字卡」配置 → 统一规则（放行），迁完清空旧字段 */

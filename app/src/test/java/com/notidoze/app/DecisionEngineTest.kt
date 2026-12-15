@@ -8,8 +8,13 @@ import com.notidoze.app.domain.model.Condition
 import com.notidoze.app.domain.model.DecisionInput
 import com.notidoze.app.domain.model.KeywordScope
 import com.notidoze.app.domain.model.NotificationSnapshot
+import com.notidoze.app.domain.model.RULE_SOURCE_BUILTIN
 import com.notidoze.app.domain.model.Reason
 import com.notidoze.app.domain.model.Rule
+import com.notidoze.app.domain.model.SEED_KEY_BURST
+import com.notidoze.app.domain.model.SEED_KEY_BYPASS_PREFIX
+import com.notidoze.app.domain.model.SEED_KEY_DND
+import com.notidoze.app.domain.model.SEED_KEY_SCHEDULE
 import com.notidoze.app.domain.model.Session
 import com.notidoze.app.domain.model.SessionMode
 import com.notidoze.app.domain.model.SystemKind
@@ -71,6 +76,8 @@ class DecisionEngineTest {
         conditions: List<Condition> = emptyList(),
         appDefault: Boolean = false,
         enabled: Boolean = true,
+        source: Int = 0,
+        seedKey: String? = null,
     ) = Rule(
         id = id,
         enabled = enabled,
@@ -78,6 +85,8 @@ class DecisionEngineTest {
         conditions = conditions,
         action = action,
         order = id,
+        source = source,
+        seedKey = seedKey,
     )
 
     // ── L0 ──
@@ -386,6 +395,104 @@ class DecisionEngineTest {
         assertEquals(ActionType.NAP, d.action)
         assertEquals(busyUntil, d.releaseAt)
         assertEquals(91L, d.matchedRuleId)
+    }
+
+    // ── 内置规则原因码（按 seedKey 归一） ──
+
+    @Test
+    fun `builtin dnd rule maps to dnd_link reason`() {
+        val d = DecisionEngine.decide(
+            input(
+                rules = listOf(
+                    rule(
+                        id = 101,
+                        action = ActionSpec.Pass,
+                        conditions = listOf(Condition.SystemState(SystemKind.DND)),
+                        source = RULE_SOURCE_BUILTIN,
+                        seedKey = SEED_KEY_DND,
+                    )
+                ),
+                state = SystemState(dndActive = true),
+            )
+        )
+        assertEquals(Reason.DND_LINK, d.reason)
+        assertEquals(101L, d.matchedRuleId)
+    }
+
+    @Test
+    fun `builtin schedule rule maps to schedule reason`() {
+        val d = DecisionEngine.decide(
+            input(
+                rules = listOf(
+                    rule(
+                        id = 102,
+                        action = ActionSpec.Pass,
+                        conditions = listOf(Condition.Window(0, 1, invert = true)),
+                        source = RULE_SOURCE_BUILTIN,
+                        seedKey = SEED_KEY_SCHEDULE,
+                    )
+                )
+            )
+        )
+        assertEquals(Reason.SCHEDULE, d.reason)
+        assertEquals(102L, d.matchedRuleId)
+    }
+
+    @Test
+    fun `builtin burst rule keeps burst flag and burst reason`() {
+        val d = DecisionEngine.decide(
+            input(
+                rules = listOf(
+                    rule(
+                        id = 103,
+                        action = ActionSpec.Nap(),
+                        conditions = listOf(Condition.Burst(windowMinutes = 5, count = 3)),
+                        source = RULE_SOURCE_BUILTIN,
+                        seedKey = SEED_KEY_BURST,
+                    )
+                ),
+                state = SystemState(burstCounts = mapOf(5 to 3)),
+            )
+        )
+        assertEquals(Reason.BURST, d.reason)
+        assertTrue(d.burst)
+        assertEquals(103L, d.matchedRuleId)
+    }
+
+    @Test
+    fun `builtin bypass rule maps to bypass reason`() {
+        val d = DecisionEngine.decide(
+            input(
+                rules = listOf(
+                    rule(
+                        id = 104,
+                        action = ActionSpec.Pass,
+                        conditions = listOf(Condition.Apps(setOf("com.example.app"))),
+                        source = RULE_SOURCE_BUILTIN,
+                        seedKey = SEED_KEY_BYPASS_PREFIX + "com.example.app",
+                    )
+                )
+            )
+        )
+        assertEquals(Reason.BYPASS, d.reason)
+        assertEquals(104L, d.matchedRuleId)
+    }
+
+    @Test
+    fun `user rule with same condition keeps action reason`() {
+        val d = DecisionEngine.decide(
+            input(
+                rules = listOf(
+                    rule(
+                        id = 105,
+                        action = ActionSpec.Pass,
+                        conditions = listOf(Condition.SystemState(SystemKind.DND)),
+                    )
+                ),
+                state = SystemState(dndActive = true),
+            )
+        )
+        assertEquals(Reason.RULE_PASS, d.reason)
     }
 
     // ── L3 ──

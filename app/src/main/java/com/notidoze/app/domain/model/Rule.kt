@@ -1,5 +1,15 @@
 package com.notidoze.app.domain.model
 
+/** 规则来源：用户自建 / 内置（内置不可删除） */
+const val RULE_SOURCE_USER = 0
+const val RULE_SOURCE_BUILTIN = 1
+
+/** 内置规则的稳定标识（seedKey），与展示标题解耦，可跨版本识别同一规则 */
+const val SEED_KEY_DND = "dnd"
+const val SEED_KEY_SCHEDULE = "schedule"
+const val SEED_KEY_BURST = "burst"
+const val SEED_KEY_BYPASS_PREFIX = "bypass:"
+
 /** 关键词匹配范围 */
 enum class KeywordScope { TITLE_AND_TEXT, TITLE, TEXT }
 
@@ -57,12 +67,26 @@ data class Rule(
     val conditions: List<Condition>,
     val action: ActionSpec,
     val order: Long,
+    val source: Int = RULE_SOURCE_USER,
+    val seedKey: String? = null,
 ) {
     fun conditionOf(kind: SystemKind): Condition.SystemState? =
         conditions.firstOrNull { it is Condition.SystemState && it.kind == kind } as? Condition.SystemState
 
     fun burstCondition(): Condition.Burst? =
         conditions.firstOrNull { it is Condition.Burst } as? Condition.Burst
+
+    /** 内置规则命中时的可解释原因码；自定义规则返回 null（沿用动作原因） */
+    fun builtinReason(): Reason? {
+        if (source != RULE_SOURCE_BUILTIN) return null
+        return when {
+            seedKey == SEED_KEY_DND -> Reason.DND_LINK
+            seedKey == SEED_KEY_SCHEDULE -> Reason.SCHEDULE
+            seedKey == SEED_KEY_BURST -> Reason.BURST
+            seedKey?.startsWith(SEED_KEY_BYPASS_PREFIX) == true -> Reason.BYPASS
+            else -> null
+        }
+    }
 }
 
 /**
@@ -87,4 +111,10 @@ data class RuleDraft(
     val windowStartMin: Int? = null,
     val windowEndMin: Int? = null,
     val createdAt: Long = 0,
+    /** 规则来源：0=用户 1=内置（内置不可删除） */
+    val source: Int = RULE_SOURCE_USER,
+    /** 内置规则稳定标识；用户规则为 null */
+    val seedKey: String? = null,
+    /** 该行来自哪一代 seed（行级版本）；用户规则为 null */
+    val seedVersion: Int? = null,
 )

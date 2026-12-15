@@ -1,5 +1,6 @@
 package com.notidoze.app.ui
 
+import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -19,7 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,7 +34,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.notidoze.app.R
 import com.notidoze.app.NotiDozeApp
+import com.notidoze.app.domain.model.RULE_SOURCE_BUILTIN
 import com.notidoze.app.domain.model.Reason
+import com.notidoze.app.domain.model.RuleDraft
+import com.notidoze.app.domain.model.SEED_KEY_BURST
+import com.notidoze.app.domain.model.SEED_KEY_BYPASS_PREFIX
+import com.notidoze.app.domain.model.SEED_KEY_DND
+import com.notidoze.app.domain.model.SEED_KEY_SCHEDULE
 import com.notidoze.app.util.AppUtils
 
 /** 开关卡：标题 + 说明 + Switch（inset 用于分组内的次级开关） */
@@ -116,6 +123,9 @@ internal fun reasonLabel(reason: String?): String? = when (Reason.fromCode(reaso
     Reason.FOCUS -> stringResource(R.string.reason_focus)
     Reason.EXCLUDED -> stringResource(R.string.reason_excluded)
     Reason.DND_LINK -> stringResource(R.string.reason_dnd_link)
+    Reason.SCHEDULE -> stringResource(R.string.reason_schedule)
+    Reason.BURST -> stringResource(R.string.reason_burst)
+    Reason.BYPASS -> stringResource(R.string.reason_bypass)
     Reason.RINGER_LINK -> stringResource(R.string.reason_ringer_link)
     Reason.SCREEN_LINK -> stringResource(R.string.reason_screen_link)
     Reason.HIGH_PRIORITY -> stringResource(R.string.reason_high_priority)
@@ -142,19 +152,44 @@ internal fun SectionHeader(text: String) {
 }
 
 /**
- * 命中规则的展示序号（1 起，规则已删除为 0）。
- * 详情里只展示序号而不展示数据库 id，避免把实现细节暴露给用户。
+ * 命中规则的详情信息：内置规则展示稳定标题（如「勿扰联动」），
+ * 自定义规则展示 1 起序号，避免把数据库 id 暴露给用户。
  */
+internal data class MatchedRuleInfo(val ordinal: Int, val builtinTitle: String?)
+
 @Composable
-internal fun rememberMatchedRuleOrdinal(ruleId: Long): Int {
+internal fun rememberMatchedRuleInfo(ruleId: Long): MatchedRuleInfo {
     val context = LocalContext.current
-    var ordinal by remember(ruleId) { mutableIntStateOf(0) }
+    var info by remember(ruleId) { mutableStateOf(MatchedRuleInfo(0, null)) }
     LaunchedEffect(ruleId) {
-        ordinal = if (ruleId > 0) {
-            (context.applicationContext as NotiDozeApp).container.rules.ordinalOf(ruleId)
-        } else {
-            0
-        }
+        if (ruleId <= 0) return@LaunchedEffect
+        val rules = (context.applicationContext as NotiDozeApp).container.rules
+        val draft: RuleDraft? = rules.draftById(ruleId)
+        val ordinal = rules.ordinalOf(ruleId)
+        val title = draft
+            ?.takeIf { it.source == RULE_SOURCE_BUILTIN }
+            ?.seedKey
+            ?.let { builtinRuleTitle(context, it) }
+        info = MatchedRuleInfo(ordinal, title)
     }
-    return ordinal
+    return info
+}
+
+/** 内置规则展示标题（组合期版本，供规则列表使用） */
+@Composable
+internal fun builtinRuleTitle(seedKey: String?): String? {
+    val context = LocalContext.current
+    return remember(seedKey) { builtinRuleTitle(context, seedKey) }
+}
+
+/** 内置规则展示标题；用户规则返回 null。bypass 用应用名更易读 */
+internal fun builtinRuleTitle(context: Context, seedKey: String?): String? = when {
+    seedKey == SEED_KEY_DND -> context.getString(R.string.builtin_dnd_title)
+    seedKey == SEED_KEY_SCHEDULE -> context.getString(R.string.builtin_schedule_title)
+    seedKey == SEED_KEY_BURST -> context.getString(R.string.builtin_burst_title)
+    seedKey?.startsWith(SEED_KEY_BYPASS_PREFIX) == true -> context.getString(
+        R.string.builtin_bypass_title_fmt,
+        AppUtils.appLabel(context, seedKey.removePrefix(SEED_KEY_BYPASS_PREFIX)),
+    )
+    else -> null
 }

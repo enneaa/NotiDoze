@@ -107,4 +107,11 @@ data class RuleEntity(
     val windowEndMin: Int? = null,
     /** 创建时间（用于排序展示） */
     val createdAt: Long = 0,
+    /** 规则来源：0=用户 1=内置（内置不可删除，可启停/编辑/恢复默认） */
+    @ColumnInfo(defaultValue = "0")
+    val source: Int = com.notidoze.app.domain.model.RULE_SOURCE_USER,
+    /** 内置规则稳定标识（dnd/schedule/burst/bypass:<pkg>）；用户规则为 null */
+    val seedKey: String? = null,
+    /** 该行来自哪一代 seed（行级版本）；用户规则为 null */
+    val seedVersion: Int? = null,
 )

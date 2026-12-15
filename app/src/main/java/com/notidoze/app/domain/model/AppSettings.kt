@@ -44,23 +44,28 @@ data class AppSettings(
     /** 关键字匹配范围：0=标题+正文, 1=仅标题, 2=仅正文 */
     val keywordMatchScope: Int = 0,
     /** 高优先级通知穿透：系统标记为高优先级的通知直接放行 */
+    @Deprecated("规则收敛后由内置规则承载，旧偏好仅保留数据键，不再读取")
     val highPriorityBypass: Boolean = false,
     /** 作息反向：时段外打盹，时段内放行 */
     val scheduleInverse: Boolean = false,
     /** 勿扰联动：系统勿扰开启时通知直接放行 */
+    @Deprecated("规则收敛后由内置规则 dnd 承载，旧偏好不再读取")
     val dndLinked: Boolean = false,
     /** 铃声联动：手机静音/振动时通知直接放行 */
+    @Deprecated("规则收敛后改为「新建规则」里的铃声联动模板，旧偏好不再读取")
     val ringerLinked: Boolean = false,
     /** 屏幕联动：亮屏时通知直接放行，熄屏才打盹 */
+    @Deprecated("规则收敛后改为「新建规则」里的屏幕联动模板，旧偏好不再读取")
     val screenLinked: Boolean = false,
     /** 日历联动：日历中有忙碌日程时通知打盹到日程结束 */
+    @Deprecated("规则收敛后改为「新建规则」里的日历联动模板，旧偏好不再读取")
     val calendarLinked: Boolean = false,
     /** 主题模式：0=跟随系统 1=浅色 2=深色 */
     val themeMode: Int = 0,
     /** 动态取色（Android 12+ 跟随壁纸配色） */
     val dynamicColor: Boolean = true,
-    /** 是否已写入过内置规则（只执行一次） */
-    val builtinSeeded: Boolean = false,
+    /** 内置规则 seed 代次：0=未 seed、1=旧版、2=当前版 */
+    val builtinSeedVersion: Int = 0,
 ) {
     /** 当前会话快照 */
     val session: Session get() = Session.of(sessionMode, sessionUntil)

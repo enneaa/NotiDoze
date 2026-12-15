@@ -120,6 +120,7 @@ private const val MODE_PAUSE = 2
 fun HomeScreen(
     onOpenApp: (AppSummary) -> Unit,
     onOpenAll: () -> Unit,
+    onOpenRules: () -> Unit,
     onMessage: (message: String, actionLabel: String?, onAction: (suspend () -> Unit)?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -131,6 +132,19 @@ fun HomeScreen(
     val settings by container.settings.settings.collectAsState(initial = AppSettings())
     val pending by notifications.observePending().collectAsState(initial = emptyList())
     val apps by notifications.observeAppSummaries().collectAsState(initial = emptyList())
+
+    // 老用户内置规则整理的一次性结果提示
+    val builtinNotice by container.builtinMigrationNotice.collectAsState()
+    LaunchedEffect(builtinNotice) {
+        if (builtinNotice > 0) {
+            onMessage(
+                context.getString(R.string.builtin_migration_notice_fmt, builtinNotice),
+                null,
+                null,
+            )
+            container.consumeBuiltinMigrationNotice()
+        }
+    }
 
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -297,10 +311,16 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    val ruleOrdinal = rememberMatchedRuleOrdinal(n.matchedRuleId)
-                    if (ruleOrdinal > 0) {
+                    val matched = rememberMatchedRuleInfo(n.matchedRuleId)
+                    if (matched.builtinTitle != null) {
                         Text(
-                            stringResource(R.string.detail_matched_rule_fmt, ruleOrdinal),
+                            stringResource(R.string.detail_matched_builtin_fmt, matched.builtinTitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (matched.ordinal > 0) {
+                        Text(
+                            stringResource(R.string.detail_matched_user_fmt, matched.ordinal),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -544,8 +564,8 @@ fun HomeScreen(
             onOpenApp = onOpenApp,
         )
 
-        // ── 规则 ──
-        RulesSection()
+        // ── 规则（摘要入口，完整列表在规则页） ──
+        RulesEntry(onOpen = onOpenRules)
 
         AdvancedSection()
 

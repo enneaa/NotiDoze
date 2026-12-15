@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.notidoze.app.data.AppDatabase
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,10 +17,11 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * Room 迁移测试（11 → 12 → 13）。
+ * Room 迁移测试（11 → 12 → 13 → 14）。
  *
  * 手工构造旧版本数据库文件，再让 Room 带上真实 Migration 打开，
- * 校验新增列（originSilent / matchedRuleId）与历史、详情字段都不丢。
+ * 校验新增列（originSilent / matchedRuleId / source / seedKey / seedVersion）
+ * 与历史、详情字段都不丢。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class)
@@ -38,11 +40,11 @@ class MigrationTest {
     }
 
     @Test
-    fun migrate11To13_keepsHistoryAndDetailFields() {
+    fun migrate11To14_keepsHistoryAndDetailFields() {
         createLegacyDatabase(version = 11, originSilent = false)
 
         withDatabase { db ->
-            assertEquals(13, db.openHelper.readableDatabase.version)
+            assertEquals(14, db.openHelper.readableDatabase.version)
 
             db.openHelper.readableDatabase.query(
                 "SELECT key, title, text, reason, status, originSilent, matchedRuleId FROM notifications"
@@ -64,11 +66,11 @@ class MigrationTest {
     }
 
     @Test
-    fun migrate12To13_preservesOriginSilentAndReason() {
+    fun migrate12To14_preservesOriginSilentAndReason() {
         createLegacyDatabase(version = 12, originSilent = true)
 
         withDatabase { db ->
-            assertEquals(13, db.openHelper.readableDatabase.version)
+            assertEquals(14, db.openHelper.readableDatabase.version)
 
             db.openHelper.readableDatabase.query(
                 "SELECT key, title, text, reason, originSilent, matchedRuleId, releaseAt FROM notifications"
@@ -85,6 +87,27 @@ class MigrationTest {
                 assertEquals(2_000L, c.getLong(6))
             }
             assertEquals(1, countRules(db))
+        }
+    }
+
+    @Test
+    fun migrate13To14_addsRuleSourceColumnsAsUser() {
+        createLegacyDatabase(version = 13, originSilent = true)
+
+        withDatabase { db ->
+            assertEquals(14, db.openHelper.readableDatabase.version)
+            db.openHelper.readableDatabase.query(
+                "SELECT source, seedKey, seedVersion, packages, action FROM rules"
+            ).use { c ->
+                assertEquals(1, c.count)
+                c.moveToFirst()
+                // 13 → 14：老规则默认按用户规则处理，seed 字段为空
+                assertEquals(0, c.getInt(0))
+                assertTrue(c.isNull(1))
+                assertTrue(c.isNull(2))
+                assertEquals("com.example.app", c.getString(3))
+                assertEquals(0, c.getInt(4))
+            }
         }
     }
 
@@ -107,6 +130,10 @@ class MigrationTest {
             db.execSQL("ALTER TABLE notifications ADD COLUMN originSilent INTEGER NOT NULL DEFAULT 0")
             db.execSQL("UPDATE notifications SET originSilent = 1")
         }
+        // 13 版 schema 已包含 matchedRuleId（12 → 13 迁移的产物）
+        if (version >= 13) {
+            db.execSQL("ALTER TABLE notifications ADD COLUMN matchedRuleId INTEGER NOT NULL DEFAULT 0")
+        }
         db.execSQL(
             "INSERT INTO rules (enabled, packages, keyword, regexEnabled, matchScope, categories, " +
                 "systemCondition, burstWindowMin, burstCount, appDefault, action, intervalMinutes, " +
@@ -119,7 +146,11 @@ class MigrationTest {
 
     private fun withDatabase(block: (AppDatabase) -> Unit) {
         val db = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
-            .addMigrations(AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13)
+            .addMigrations(
+                AppDatabase.MIGRATION_11_12,
+                AppDatabase.MIGRATION_12_13,
+                AppDatabase.MIGRATION_13_14,
+            )
             .allowMainThreadQueries()
             .build()
         try {

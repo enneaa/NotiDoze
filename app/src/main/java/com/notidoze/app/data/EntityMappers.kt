@@ -80,6 +80,9 @@ fun RuleEntity.toDraft(): RuleDraft = RuleDraft(
     windowStartMin = windowStartMin,
     windowEndMin = windowEndMin,
     createdAt = createdAt,
+    source = source,
+    seedKey = seedKey,
+    seedVersion = seedVersion,
 )
 
 fun RuleDraft.toEntity(): RuleEntity = RuleEntity(
@@ -100,6 +103,9 @@ fun RuleDraft.toEntity(): RuleEntity = RuleEntity(
     windowStartMin = windowStartMin,
     windowEndMin = windowEndMin,
     createdAt = createdAt,
+    source = source,
+    seedKey = seedKey,
+    seedVersion = seedVersion,
 )
 
 fun RuleEntity.toRule(): Rule = Rule(
@@ -114,6 +120,8 @@ fun RuleEntity.toRule(): Rule = Rule(
         else -> ActionSpec.Nap(intervalMinutes)
     },
     order = createdAt,
+    source = source,
+    seedKey = seedKey,
 )
 
 private fun RuleEntity.buildConditions(): List<Condition> = buildList {

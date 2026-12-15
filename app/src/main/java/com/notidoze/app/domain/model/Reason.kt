@@ -17,8 +17,12 @@ enum class Reason(val code: String) {
     FOCUS("focus"),
 
     // L2 选择性规则
-    EXCLUDED("excluded"),
+    /** 内置规则命中的稳定原因码（按 seedKey 映射） */
     DND_LINK("dnd_link"),
+    SCHEDULE("schedule"),
+    BURST("burst"),
+    BYPASS("bypass"),
+    EXCLUDED("excluded"),
     RINGER_LINK("ringer_link"),
     SCREEN_LINK("screen_link"),
     HIGH_PRIORITY("high_priority"),
