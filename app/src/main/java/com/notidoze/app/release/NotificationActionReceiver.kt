@@ -3,6 +3,7 @@ package com.notidoze.app.release
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.notidoze.app.platform.NotificationActions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -14,17 +15,17 @@ import kotlinx.coroutines.launch
 class NotificationActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        val id = intent.getLongExtra(ReleaseManager.EXTRA_NOTIFY_ID, -1L)
+        val id = intent.getLongExtra(NotificationActions.EXTRA_NOTIFY_ID, -1L)
         if (id <= 0) return
         val result = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 when (intent.action) {
-                    ReleaseManager.ACTION_SNOOZE10 -> ReleaseManager.snooze(
+                    NotificationActions.SNOOZE10 -> ReleaseManager.snooze(
                         context, listOf(id),
                         System.currentTimeMillis() + 10 * 60_000L,
                     )
-                    ReleaseManager.ACTION_DISMISS -> ReleaseManager.dismissNow(context, listOf(id))
+                    NotificationActions.DISMISS -> ReleaseManager.dismissNow(context, listOf(id))
                 }
             } finally {
                 result.finish()

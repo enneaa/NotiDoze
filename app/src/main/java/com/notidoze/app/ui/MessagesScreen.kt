@@ -70,15 +70,14 @@ import com.notidoze.app.data.ACTION_DISCARD
 import com.notidoze.app.data.ACTION_MUTE
 import com.notidoze.app.data.ACTION_NAP
 import com.notidoze.app.data.ACTION_PASS
-import com.notidoze.app.data.AppSummary
-import com.notidoze.app.data.NotificationEntity
-import com.notidoze.app.data.RuleEntity
-import com.notidoze.app.data.STATUS_CANCELLED
-import com.notidoze.app.data.STATUS_NAPPING
-import com.notidoze.app.data.STATUS_PASSED
-import com.notidoze.app.data.STATUS_RELEASED
+import com.notidoze.app.domain.model.AppSummary
+import com.notidoze.app.domain.model.NotificationRecord
+import com.notidoze.app.domain.model.Reason
+import com.notidoze.app.domain.model.RecordStatus
+import com.notidoze.app.domain.model.RuleDraft
 import com.notidoze.app.release.ReleaseManager
 import com.notidoze.app.util.AppUtils
+import com.notidoze.app.util.TimeFmt
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -91,7 +90,7 @@ import java.util.Locale
 fun MessagesScreen() {
     val context = LocalContext.current
     val container = (context.applicationContext as NotiDozeApp).container
-    val dao = container.database.digestDao()
+    val notifications = container.notifications
 
     var selected by remember { mutableStateOf<AppSummary?>(null) }
     val current = selected
@@ -101,7 +100,7 @@ fun MessagesScreen() {
             onBack = { selected = null },
         )
     } else {
-        val apps by dao.appSummariesFlow().collectAsState(initial = emptyList())
+        val apps by notifications.observeAppSummaries().collectAsState(initial = emptyList())
         ScreenScaffold(
             title = stringResource(R.string.messages_title),
         ) { pad ->
@@ -169,8 +168,9 @@ private fun AppCell(app: AppSummary, onClick: () -> Unit) {
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 ) {
                     Text(
-                        if (app.total > 99) "99+" else "${app.total}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        if (app.total > 99) stringResource(R.string.count_overflow)
+                        else "${app.total}",
+                        style = MaterialTheme.typography.labelSmall,
                         color = if (app.napping > 0) MaterialTheme.colorScheme.onPrimary
                         else MaterialTheme.colorScheme.onSecondaryContainer,
                     )
@@ -196,16 +196,16 @@ internal fun AppMessagesView(summary: AppSummary?, onBack: () -> Unit) {
     val context = LocalContext.current
     val container = (context.applicationContext as NotiDozeApp).container
     val scope = rememberCoroutineScope()
-    val dao = container.database.digestDao()
-    val ruleDao = container.database.ruleDao()
+    val notifications = container.notifications
 
     val pkg = summary?.packageName
     val messages by remember(pkg) {
-        if (pkg == null) dao.allMessagesFlow() else dao.appMessagesFlow(pkg)
+        if (pkg == null) notifications.observeAllMessages()
+        else notifications.observeAppMessages(pkg)
     }.collectAsState(initial = emptyList())
 
     var behaviorOpen by remember { mutableStateOf(false) }
-    var detail by remember { mutableStateOf<NotificationEntity?>(null) }
+    var detail by remember { mutableStateOf<NotificationRecord?>(null) }
     BackHandler { onBack() }
 
     Scaffold(
@@ -298,7 +298,7 @@ internal fun AppMessagesView(summary: AppSummary?, onBack: () -> Unit) {
     }
 
     detail?.let { n ->
-        val napping = n.status == STATUS_NAPPING
+        val napping = n.status == RecordStatus.NAPPING
         AlertDialog(
             onDismissRequest = { detail = null },
             title = { Text(stringResource(R.string.nap_detail_title)) },
@@ -333,6 +333,20 @@ internal fun AppMessagesView(summary: AppSummary?, onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    val matched = rememberMatchedRuleInfo(n.matchedRuleId)
+                    if (matched.builtinTitle != null) {
+                        Text(
+                            stringResource(R.string.detail_matched_builtin_fmt, matched.builtinTitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (matched.ordinal > 0) {
+                        Text(
+                            stringResource(R.string.detail_matched_user_fmt, matched.ordinal),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -357,7 +371,7 @@ internal fun AppMessagesView(summary: AppSummary?, onBack: () -> Unit) {
                             detail = null
                             AppUtils.openNotification(context, item.key, item.packageName)
                         }) { Text(stringResource(R.string.open)) }
-                    } else if (n.status == STATUS_RELEASED) {
+                    } else if (n.status == RecordStatus.RELEASED) {
                         TextButton(onClick = {
                             detail = null
                             scope.launch {
@@ -384,13 +398,13 @@ internal fun AppMessagesView(summary: AppSummary?, onBack: () -> Unit) {
 
 @Composable
 private fun MessageRow(
-    n: NotificationEntity,
+    n: NotificationRecord,
     onClick: () -> Unit,
     onMore: () -> Unit,
 ) {
-    val napping = n.status == STATUS_NAPPING
-    val released = n.status == STATUS_RELEASED
-    val cancelled = n.status == STATUS_CANCELLED
+    val napping = n.status == RecordStatus.NAPPING
+    val released = n.status == RecordStatus.RELEASED
+    val cancelled = n.status == RecordStatus.WITHDRAWN
     Card(
         onClick = onClick,
         colors = CardDefaults.cardColors(
@@ -420,7 +434,7 @@ private fun MessageRow(
                         napping = napping,
                         released = released,
                         cancelled = cancelled,
-                        discarded = n.reason == "discard",
+                        discarded = n.reason == Reason.DISCARD.code,
                     )
                 }
                 if (n.text.isNotBlank()) {
@@ -486,7 +500,7 @@ private fun StatusBadge(
     ) {
         Text(
             stringResource(label),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            style = MaterialTheme.typography.labelSmall,
             color = textColor,
         )
     }
@@ -498,13 +512,13 @@ private fun AppBehaviorDialog(pkg: String, appName: String, onDismiss: () -> Uni
     val context = LocalContext.current
     val container = (context.applicationContext as NotiDozeApp).container
     val scope = rememberCoroutineScope()
-    val ruleDao = container.database.ruleDao()
+    val rules = container.rules
 
     var selectedAction by remember { mutableIntStateOf(-1) } // -1 = 跟随全局
     var interval by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(pkg) {
-        val rule = ruleDao.appDefaultFor(pkg)
+        val rule = rules.appDefaultFor(pkg)
         selectedAction = rule?.action ?: -1
         interval = rule?.intervalMinutes
     }
@@ -569,10 +583,10 @@ private fun AppBehaviorDialog(pkg: String, appName: String, onDismiss: () -> Uni
         confirmButton = {
             TextButton(onClick = {
                 scope.launch {
-                    ruleDao.deleteAppDefault(pkg)
+                    rules.deleteAppDefault(pkg)
                     if (selectedAction != -1) {
-                        ruleDao.put(
-                            RuleEntity(
+                        rules.save(
+                            RuleDraft(
                                 enabled = true,
                                 packages = pkg,
                                 action = selectedAction,
@@ -592,5 +606,5 @@ private fun AppBehaviorDialog(pkg: String, appName: String, onDismiss: () -> Uni
     )
 }
 
-private fun fmtTime(ts: Long): String =
-    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
+@Composable
+private fun fmtTime(ts: Long): String = TimeFmt.clock(LocalContext.current, ts)

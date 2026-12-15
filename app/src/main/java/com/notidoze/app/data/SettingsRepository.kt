@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.notidoze.app.application.port.SettingsPort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -20,66 +21,10 @@ const val SESSION_NONE = 0
 const val SESSION_PAUSE = 1
 const val SESSION_FOCUS = 2
 
-data class AppSettings(
-    /** 打盹总闸 */
-    val masterEnabled: Boolean = true,
-    /** 打盹期间在状态栏保留一条占位通知 */
-    val placeholderEnabled: Boolean = true,
-    /** 当前全局会话：SESSION_NONE / SESSION_PAUSE / SESSION_FOCUS */
-    val sessionMode: Int = SESSION_NONE,
-    /** 会话截止时间（epoch ms） */
-    val sessionUntil: Long = 0,
-    /** 默认打盹间隔（分钟） */
-    val defaultIntervalMin: Int = 30,
-    /** 叫醒方式：0=逐条还原, 1=合并摘要 */
-    val releaseStyle: Int = 0,
-    /** 命中关键字的通知直接放行（逗号分隔） */
-    val keywordBypass: String = "",
-    /** 关键字按正则表达式匹配 */
-    val keywordRegexEnabled: Boolean = false,
-    /** 防轰炸：同一应用窗口内刷屏超阈值后，自动把后续通知再打盹到窗口末尾 */
-    val burstEnabled: Boolean = true,
-    /** 防轰炸统计窗口（分钟） */
-    val burstWindowMin: Int = 5,
-    /** 防轰炸触发阈值（条） */
-    val burstMaxCount: Int = 5,
-    /** 作息时间：仅指定时段内生效打盹，其余时间直接放行 */
-    val scheduleEnabled: Boolean = false,
-    /** 作息开始（当日分钟数） */
-    val scheduleStartMin: Int = 9 * 60,
-    /** 作息结束（当日分钟数），可跨午夜 */
-    val scheduleEndMin: Int = 18 * 60,
-    /** 历史保留天数，0 = 不自动清理 */
-    val keepHistoryDays: Int = 14,
-    /** 原应用撤回后仍照常叫醒 */
-    val wakeOnOriginalRemove: Boolean = false,
-    /** 电池优化提示卡不再显示 */
-    val batteryHintDismissed: Boolean = false,
-    /** 排除应用清单（逗号分隔包名），这些应用的通知不打盹直接送达 */
-    val bypassPackages: String = "",
-    /** 关键字匹配范围：0=标题+正文, 1=仅标题, 2=仅正文 */
-    val keywordMatchScope: Int = 0,
-    /** 高优先级通知穿透：系统标记为高优先级的通知直接放行 */
-    val highPriorityBypass: Boolean = false,
-    /** 作息反向：时段外打盹，时段内放行 */
-    val scheduleInverse: Boolean = false,
-    /** 勿扰联动：系统勿扰开启时通知直接放行 */
-    val dndLinked: Boolean = false,
-    /** 铃声联动：手机静音/振动时通知直接放行 */
-    val ringerLinked: Boolean = false,
-    /** 屏幕联动：亮屏时通知直接放行，熄屏才打盹 */
-    val screenLinked: Boolean = false,
-    /** 日历联动：日历中有忙碌日程时通知打盹到日程结束 */
-    val calendarLinked: Boolean = false,
-    /** 主题模式：0=跟随系统 1=浅色 2=深色 */
-    val themeMode: Int = 0,
-    /** 动态取色（Android 12+ 跟随壁纸配色） */
-    val dynamicColor: Boolean = true,
-    /** 是否已写入过内置规则（只执行一次） */
-    val builtinSeeded: Boolean = false,
-)
+/** 偏好快照定义在 domain 层，data 层保留别名以兼容既有调用点 */
+typealias AppSettings = com.notidoze.app.domain.model.AppSettings
 
-class SettingsRepository(private val context: Context) {
+class SettingsRepository(private val context: Context) : SettingsPort {
 
     private object Keys {
         val MASTER = booleanPreferencesKey("master_enabled")
@@ -109,10 +54,15 @@ class SettingsRepository(private val context: Context) {
         val CALENDAR_LINKED = booleanPreferencesKey("calendar_linked")
         val THEME_MODE = intPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
-        val BUILTIN_SEEDED = booleanPreferencesKey("builtin_seeded_v1")
+
+        /** 版本化 seed 标记：0=未 seed、1=旧版、2=当前版 */
+        val BUILTIN_SEED_VERSION = intPreferencesKey("builtin_seed_version")
+
+        /** 旧布尔标记，仅用于把老用户识别为「已 seed 过旧版（1）」 */
+        val BUILTIN_SEEDED_LEGACY = booleanPreferencesKey("builtin_seeded_v1")
     }
 
-    val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
+    override val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
         AppSettings(
             masterEnabled = p[Keys.MASTER] ?: true,
             placeholderEnabled = p[Keys.PLACEHOLDER] ?: true,
@@ -133,31 +83,34 @@ class SettingsRepository(private val context: Context) {
             batteryHintDismissed = p[Keys.BATTERY_HINT] ?: false,
             bypassPackages = p[Keys.BYPASS_PACKAGES] ?: "",
             keywordMatchScope = p[Keys.KEYWORD_SCOPE] ?: 0,
-            highPriorityBypass = p[Keys.HIGH_PRIORITY] ?: false,
             scheduleInverse = p[Keys.SCHEDULE_INVERSE] ?: false,
-            dndLinked = p[Keys.DND_LINKED] ?: false,
-            ringerLinked = p[Keys.RINGER_LINKED] ?: false,
-            screenLinked = p[Keys.SCREEN_LINKED] ?: false,
-            calendarLinked = p[Keys.CALENDAR_LINKED] ?: false,
             themeMode = p[Keys.THEME_MODE] ?: 0,
             dynamicColor = p[Keys.DYNAMIC_COLOR] ?: true,
-            builtinSeeded = p[Keys.BUILTIN_SEEDED] ?: false,
+            // 旧布尔标记 true 视为「旧版已 seed（1）」，避免老用户被当成新装重新补种
+            builtinSeedVersion = p[Keys.BUILTIN_SEED_VERSION]
+                ?: if (p[Keys.BUILTIN_SEEDED_LEGACY] == true) 1 else 0,
         )
     }
 
-    suspend fun current(): AppSettings = settings.first()
+    override suspend fun current(): AppSettings = settings.first()
 
-    suspend fun setMasterEnabled(v: Boolean) = context.dataStore.edit { it[Keys.MASTER] = v }
+    override suspend fun setMasterEnabled(v: Boolean) {
+        context.dataStore.edit { it[Keys.MASTER] = v }
+    }
 
     suspend fun setPlaceholderEnabled(v: Boolean) = context.dataStore.edit { it[Keys.PLACEHOLDER] = v }
 
     /** 设置全局会话（暂停/专注）并刷新会话截止时间 */
-    suspend fun setSession(mode: Int, until: Long) = context.dataStore.edit {
-        it[Keys.SESSION_MODE] = mode
-        it[Keys.SESSION_UNTIL] = until
+    override suspend fun setSession(mode: Int, until: Long) {
+        context.dataStore.edit {
+            it[Keys.SESSION_MODE] = mode
+            it[Keys.SESSION_UNTIL] = until
+        }
     }
 
-    suspend fun clearSession() = setSession(SESSION_NONE, 0L)
+    override suspend fun clearSession() {
+        setSession(SESSION_NONE, 0L)
+    }
 
     suspend fun setDefaultInterval(min: Int) = context.dataStore.edit { it[Keys.INTERVAL] = min }
 
@@ -190,21 +143,29 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setKeywordMatchScope(v: Int) = context.dataStore.edit { it[Keys.KEYWORD_SCOPE] = v }
 
+    @Deprecated("规则收敛后不再使用：高优先级穿透改为「新建规则」模板")
     suspend fun setHighPriorityBypass(v: Boolean) = context.dataStore.edit { it[Keys.HIGH_PRIORITY] = v }
 
     suspend fun setScheduleInverse(v: Boolean) = context.dataStore.edit { it[Keys.SCHEDULE_INVERSE] = v }
 
+    @Deprecated("规则收敛后不再使用：勿扰联动由内置规则承载")
     suspend fun setDndLinked(v: Boolean) = context.dataStore.edit { it[Keys.DND_LINKED] = v }
 
+    @Deprecated("规则收敛后不再使用：铃声联动改为新建规则模板")
     suspend fun setRingerLinked(v: Boolean) = context.dataStore.edit { it[Keys.RINGER_LINKED] = v }
 
+    @Deprecated("规则收敛后不再使用：屏幕联动改为新建规则模板")
     suspend fun setScreenLinked(v: Boolean) = context.dataStore.edit { it[Keys.SCREEN_LINKED] = v }
 
+    @Deprecated("规则收敛后不再使用：日历联动改为新建规则模板")
     suspend fun setCalendarLinked(v: Boolean) = context.dataStore.edit { it[Keys.CALENDAR_LINKED] = v }
 
     suspend fun setThemeMode(v: Int) = context.dataStore.edit { it[Keys.THEME_MODE] = v }
 
     suspend fun setDynamicColor(v: Boolean) = context.dataStore.edit { it[Keys.DYNAMIC_COLOR] = v }
 
-    suspend fun setBuiltinSeeded(v: Boolean) = context.dataStore.edit { it[Keys.BUILTIN_SEEDED] = v }
+    /** 记录内置规则 seed 代次：0=未 seed、1=旧版、2=当前版 */
+    suspend fun setBuiltinSeedVersion(v: Int) = context.dataStore.edit {
+        it[Keys.BUILTIN_SEED_VERSION] = v
+    }
 }
