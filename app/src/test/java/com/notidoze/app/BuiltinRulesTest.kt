@@ -99,12 +99,29 @@ class BuiltinRulesTest {
 
     @Test
     fun `unmodified legacy builtins are marked and disabled deleted ones are removed`() {
+        val base = now
+        val head = base - 60_000
         val legacy = listOf(
-            RuleDraft(id = 1, enabled = false, systemCondition = SYSCOND_DND, action = ACTION_PASS),
-            RuleDraft(id = 2, enabled = false, systemCondition = SYSCOND_RINGER, action = ACTION_PASS),
-            RuleDraft(id = 3, enabled = false, systemCondition = SYSCOND_SCREEN_ON, action = ACTION_PASS),
-            RuleDraft(id = 4, enabled = false, systemCondition = SYSCOND_HIGH_PRIORITY, action = ACTION_PASS),
-            RuleDraft(id = 5, enabled = false, systemCondition = SYSCOND_CALENDAR, action = ACTION_NAP),
+            RuleDraft(
+                id = 1, enabled = false, systemCondition = SYSCOND_DND,
+                action = ACTION_PASS, createdAt = head + 1,
+            ),
+            RuleDraft(
+                id = 2, enabled = false, systemCondition = SYSCOND_RINGER,
+                action = ACTION_PASS, createdAt = head + 2,
+            ),
+            RuleDraft(
+                id = 3, enabled = false, systemCondition = SYSCOND_SCREEN_ON,
+                action = ACTION_PASS, createdAt = head + 3,
+            ),
+            RuleDraft(
+                id = 4, enabled = false, systemCondition = SYSCOND_HIGH_PRIORITY,
+                action = ACTION_PASS, createdAt = head + 4,
+            ),
+            RuleDraft(
+                id = 5, enabled = false, systemCondition = SYSCOND_CALENDAR,
+                action = ACTION_NAP, createdAt = head + 5,
+            ),
             RuleDraft(
                 id = 6,
                 enabled = false,
@@ -112,6 +129,7 @@ class BuiltinRulesTest {
                 windowMode = WINDOW_CUSTOM,
                 windowStartMin = 540,
                 windowEndMin = 1080,
+                createdAt = base + 3_000_000,
             ),
             RuleDraft(
                 id = 7,
@@ -120,6 +138,7 @@ class BuiltinRulesTest {
                 burstWindowMin = 5,
                 burstCount = 5,
                 action = ACTION_NAP,
+                createdAt = base + 3_000_001,
             ),
         )
 
@@ -140,7 +159,66 @@ class BuiltinRulesTest {
     }
 
     @Test
+    fun `same shaped rule outside the seed time cluster stays user`() {
+        val base = now
+        val head = base - 60_000
+        val rules = listOf(
+            // 两条时间槽可互相印证，构成 seed 时间簇
+            RuleDraft(
+                id = 1, enabled = false, systemCondition = SYSCOND_DND,
+                action = ACTION_PASS, createdAt = head + 1,
+            ),
+            RuleDraft(
+                id = 2, enabled = true, systemCondition = SYSCOND_BURST,
+                burstWindowMin = 5, burstCount = 5,
+                action = ACTION_NAP, createdAt = base + 3_000_001,
+            ),
+            // 同形但 createdAt 远离 seed 簇：用户自建，保留 USER
+            RuleDraft(
+                id = 3, enabled = false, systemCondition = SYSCOND_DND,
+                action = ACTION_PASS, createdAt = base + 30L * 24 * 60 * 60 * 1000,
+            ),
+        )
+        val plan = BuiltinRules.planLegacyReconcile(rules)
+        assertEquals(setOf(1L, 2L), plan.updates.map { it.id }.toSet())
+        assertTrue(plan.updates.none { it.id == 3L })
+    }
+
+    @Test
+    fun `single matching row without corroborating cluster stays user`() {
+        // 只有一条同形规则时无法确认 seed 时间簇，保守保留为「我的」
+        val rule = RuleDraft(
+            id = 1,
+            enabled = false,
+            systemCondition = SYSCOND_DND,
+            action = ACTION_PASS,
+            createdAt = now - 60_000 + 1,
+        )
+        val plan = BuiltinRules.planLegacyReconcile(listOf(rule))
+        assertTrue(plan.updates.isEmpty())
+        assertTrue(plan.deleteIds.isEmpty())
+    }
+
+    @Test
+    fun `lost datastore flag with existing rules is treated as legacy`() {
+        assertEquals(
+            BuiltinRules.SEED_VERSION_LEGACY,
+            BuiltinRules.effectiveSeedVersion(BuiltinRules.SEED_VERSION_NONE, hasRules = true),
+        )
+        assertEquals(
+            BuiltinRules.SEED_VERSION_NONE,
+            BuiltinRules.effectiveSeedVersion(BuiltinRules.SEED_VERSION_NONE, hasRules = false),
+        )
+        assertEquals(
+            BuiltinRules.SEED_VERSION_CURRENT,
+            BuiltinRules.effectiveSeedVersion(BuiltinRules.SEED_VERSION_CURRENT, hasRules = true),
+        )
+    }
+
+    @Test
     fun `modified legacy builtin stays a user rule`() {
+        val base = now
+        val head = base - 60_000
         // 用户改过勿扰规则（加了关键词）→ 字段指纹不再匹配，保留为「我的」
         val modified = RuleDraft(
             id = 1,
@@ -148,23 +226,47 @@ class BuiltinRulesTest {
             systemCondition = SYSCOND_DND,
             keyword = "bank",
             action = ACTION_PASS,
+            createdAt = head + 1,
         )
-        val plan = BuiltinRules.planLegacyReconcile(listOf(modified))
-        assertTrue(plan.updates.isEmpty())
+        // 两条正常旧内置用于印证 seed 时间簇
+        val schedule = RuleDraft(
+            id = 2, enabled = false, action = ACTION_PASS,
+            windowMode = WINDOW_CUSTOM, windowStartMin = 540, windowEndMin = 1080,
+            createdAt = base + 3_000_000,
+        )
+        val burst = RuleDraft(
+            id = 3, enabled = true, systemCondition = SYSCOND_BURST,
+            burstWindowMin = 5, burstCount = 5,
+            action = ACTION_NAP, createdAt = base + 3_000_001,
+        )
+        val plan = BuiltinRules.planLegacyReconcile(listOf(modified, schedule, burst))
+        assertTrue(plan.updates.none { it.id == 1L })
+        assertEquals(
+            setOf(SEED_KEY_SCHEDULE, SEED_KEY_BURST),
+            plan.updates.map { it.seedKey }.toSet(),
+        )
         assertTrue(plan.deleteIds.isEmpty())
     }
 
     @Test
     fun `enabled removed builtin is kept instead of deleted`() {
+        val base = now
+        val head = base - 60_000
+        val dnd = RuleDraft(
+            id = 1, enabled = false, systemCondition = SYSCOND_DND,
+            action = ACTION_PASS, createdAt = head + 1,
+        )
         val enabledRinger = RuleDraft(
             id = 2,
             enabled = true,
             systemCondition = SYSCOND_RINGER,
             action = ACTION_PASS,
+            createdAt = head + 2,
         )
-        val plan = BuiltinRules.planLegacyReconcile(listOf(enabledRinger))
+        val plan = BuiltinRules.planLegacyReconcile(listOf(dnd, enabledRinger))
         assertTrue(plan.deleteIds.isEmpty())
-        assertTrue(plan.updates.isEmpty())
+        assertEquals(setOf(SEED_KEY_DND), plan.updates.map { it.seedKey }.toSet())
+        assertTrue(plan.updates.none { it.id == 2L })
     }
 
     @Test

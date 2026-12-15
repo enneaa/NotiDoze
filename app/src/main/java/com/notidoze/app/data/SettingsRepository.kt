@@ -46,12 +46,7 @@ class SettingsRepository(private val context: Context) : SettingsPort {
         val BATTERY_HINT = booleanPreferencesKey("battery_hint_dismissed")
         val BYPASS_PACKAGES = stringPreferencesKey("bypass_packages")
         val KEYWORD_SCOPE = intPreferencesKey("keyword_match_scope")
-        val HIGH_PRIORITY = booleanPreferencesKey("high_priority_bypass")
         val SCHEDULE_INVERSE = booleanPreferencesKey("schedule_inverse")
-        val DND_LINKED = booleanPreferencesKey("dnd_linked")
-        val RINGER_LINKED = booleanPreferencesKey("ringer_linked")
-        val SCREEN_LINKED = booleanPreferencesKey("screen_linked")
-        val CALENDAR_LINKED = booleanPreferencesKey("calendar_linked")
         val THEME_MODE = intPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
 
@@ -143,22 +138,7 @@ class SettingsRepository(private val context: Context) : SettingsPort {
 
     suspend fun setKeywordMatchScope(v: Int) = context.dataStore.edit { it[Keys.KEYWORD_SCOPE] = v }
 
-    @Deprecated("规则收敛后不再使用：高优先级穿透改为「新建规则」模板")
-    suspend fun setHighPriorityBypass(v: Boolean) = context.dataStore.edit { it[Keys.HIGH_PRIORITY] = v }
-
     suspend fun setScheduleInverse(v: Boolean) = context.dataStore.edit { it[Keys.SCHEDULE_INVERSE] = v }
-
-    @Deprecated("规则收敛后不再使用：勿扰联动由内置规则承载")
-    suspend fun setDndLinked(v: Boolean) = context.dataStore.edit { it[Keys.DND_LINKED] = v }
-
-    @Deprecated("规则收敛后不再使用：铃声联动改为新建规则模板")
-    suspend fun setRingerLinked(v: Boolean) = context.dataStore.edit { it[Keys.RINGER_LINKED] = v }
-
-    @Deprecated("规则收敛后不再使用：屏幕联动改为新建规则模板")
-    suspend fun setScreenLinked(v: Boolean) = context.dataStore.edit { it[Keys.SCREEN_LINKED] = v }
-
-    @Deprecated("规则收敛后不再使用：日历联动改为新建规则模板")
-    suspend fun setCalendarLinked(v: Boolean) = context.dataStore.edit { it[Keys.CALENDAR_LINKED] = v }
 
     suspend fun setThemeMode(v: Int) = context.dataStore.edit { it[Keys.THEME_MODE] = v }
 

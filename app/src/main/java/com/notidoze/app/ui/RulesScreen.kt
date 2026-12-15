@@ -2,6 +2,7 @@ package com.notidoze.app.ui
 
 import android.Manifest
 import android.app.Notification
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
@@ -186,6 +187,9 @@ fun RulesView(onBack: () -> Unit) {
     var deleteTarget by remember { mutableStateOf<RuleDraft?>(null) }
     var filter by remember { mutableStateOf(RuleFilter.ALL) }
     var intervalDialog by remember { mutableStateOf(false) }
+
+    // 系统返回键 / 手势与历史、消息页一致：回首页而不是退出 App
+    BackHandler { onBack() }
 
     deleteTarget?.let { target ->
         AlertDialog(

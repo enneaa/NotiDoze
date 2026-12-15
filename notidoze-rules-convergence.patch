@@ -522,10 +522,10 @@ index 59be57f..8b240e7 100644
          </receiver>
  
 diff --git a/app/src/main/java/com/notidoze/app/AppContainer.kt b/app/src/main/java/com/notidoze/app/AppContainer.kt
-index 7df3f33..eece45e 100644
+index 7df3f33..55ca0ed 100644
 --- a/app/src/main/java/com/notidoze/app/AppContainer.kt
 +++ b/app/src/main/java/com/notidoze/app/AppContainer.kt
-@@ -2,132 +2,159 @@ package com.notidoze.app
+@@ -2,132 +2,162 @@ package com.notidoze.app
  
  import android.content.Context
  import androidx.room.Room
@@ -662,8 +662,10 @@ index 7df3f33..eece45e 100644
 -     * 一次性写入内置规则：与自定义规则完全同构，只是预置好条件与动作。
 -     * 顺序（createdAt）即优先级：联动/穿透在前，时段/防轰炸作为兜底在后。
 +     * 内置规则收敛入口（幂等，按内置 seed 版本执行）：
-+     * - v0 新装：seed 当前 3 条 + 旧「排除应用」按包生成的内置；
-+     * - v1 老用户：按字段指纹只标记未修改的旧内置，未修改且未启用的 4 条已删除内置移出列表；
++     * - v0 新装（库为空）：seed 当前 3 条 + 旧「排除应用」按包生成的内置；
++     * - v0 但库里已有规则（DataStore 标记丢失）：按 legacy 处理，只做指纹整理，绝不重复 seed；
++     * - v1 老用户：按字段指纹 + seed 时间簇只标记未修改的旧内置，
++     *   未修改且未启用的 4 条已删除内置移出列表；
 +     * - v2：已完成，直接返回。
 +     * 返回值用于一次性结果提示（0 表示无需提示）。
       */
@@ -727,11 +729,12 @@ index 7df3f33..eece45e 100644
 -                        action = com.notidoze.app.data.ACTION_PASS,
 -                        createdAt = head + 6 + i,
 -                    )
-+        return when (s.builtinSeedVersion) {
++        val existing = rules.drafts()
++        return when (BuiltinRules.effectiveSeedVersion(s.builtinSeedVersion, existing.isNotEmpty())) {
 +            BuiltinRules.SEED_VERSION_CURRENT -> 0
 +
 +            BuiltinRules.SEED_VERSION_LEGACY -> {
-+                val plan = BuiltinRules.planLegacyReconcile(rules.drafts())
++                val plan = BuiltinRules.planLegacyReconcile(existing)
 +                plan.updates.forEach { rules.save(it) }
 +                plan.deleteIds.forEach { rules.delete(it) }
 +                settings.setBuiltinSeedVersion(BuiltinRules.SEED_VERSION_CURRENT)
@@ -744,7 +747,7 @@ index 7df3f33..eece45e 100644
 +            else -> {
 +                // 不以「已有任意规则」作为跳过条件；同 seedKey 已存在时自动跳过，保证幂等
 +                val seeds = BuiltinRules.mergeSeeds(
-+                    existing = rules.drafts(),
++                    existing = existing,
 +                    seeds = BuiltinRules.newInstallSeeds(s, System.currentTimeMillis()),
                  )
 +                if (seeds.isNotEmpty()) rules.saveAll(seeds)
@@ -779,7 +782,7 @@ index 7df3f33..eece45e 100644
      }
  
      /** 一次性迁移：旧「全局关键字卡」配置 → 统一规则（放行），迁完清空旧字段 */
-@@ -139,12 +166,12 @@ class AppContainer(context: Context) {
+@@ -139,12 +169,12 @@ class AppContainer(context: Context) {
              .map { it.trim() }
              .filter { it.isNotEmpty() }
              .forEach { kw ->
@@ -1995,7 +1998,7 @@ index 0000000..05e3e0e
 +    }
 +}
 diff --git a/app/src/main/java/com/notidoze/app/data/SettingsRepository.kt b/app/src/main/java/com/notidoze/app/data/SettingsRepository.kt
-index 68e7a72..678f253 100644
+index 68e7a72..59e263d 100644
 --- a/app/src/main/java/com/notidoze/app/data/SettingsRepository.kt
 +++ b/app/src/main/java/com/notidoze/app/data/SettingsRepository.kt
 @@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
@@ -2077,8 +2080,16 @@ index 68e7a72..678f253 100644
  
      private object Keys {
          val MASTER = booleanPreferencesKey("master_enabled")
-@@ -109,10 +54,15 @@ class SettingsRepository(private val context: Context) {
-         val CALENDAR_LINKED = booleanPreferencesKey("calendar_linked")
+@@ -101,18 +46,18 @@ class SettingsRepository(private val context: Context) {
+         val BATTERY_HINT = booleanPreferencesKey("battery_hint_dismissed")
+         val BYPASS_PACKAGES = stringPreferencesKey("bypass_packages")
+         val KEYWORD_SCOPE = intPreferencesKey("keyword_match_scope")
+-        val HIGH_PRIORITY = booleanPreferencesKey("high_priority_bypass")
+         val SCHEDULE_INVERSE = booleanPreferencesKey("schedule_inverse")
+-        val DND_LINKED = booleanPreferencesKey("dnd_linked")
+-        val RINGER_LINKED = booleanPreferencesKey("ringer_linked")
+-        val SCREEN_LINKED = booleanPreferencesKey("screen_linked")
+-        val CALENDAR_LINKED = booleanPreferencesKey("calendar_linked")
          val THEME_MODE = intPreferencesKey("theme_mode")
          val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
 -        val BUILTIN_SEEDED = booleanPreferencesKey("builtin_seeded_v1")
@@ -2095,7 +2106,7 @@ index 68e7a72..678f253 100644
          AppSettings(
              masterEnabled = p[Keys.MASTER] ?: true,
              placeholderEnabled = p[Keys.PLACEHOLDER] ?: true,
-@@ -133,31 +83,34 @@ class SettingsRepository(private val context: Context) {
+@@ -133,31 +78,34 @@ class SettingsRepository(private val context: Context) {
              batteryHintDismissed = p[Keys.BATTERY_HINT] ?: false,
              bypassPackages = p[Keys.BYPASS_PACKAGES] ?: "",
              keywordMatchScope = p[Keys.KEYWORD_SCOPE] ?: 0,
@@ -2142,27 +2153,22 @@ index 68e7a72..678f253 100644
  
      suspend fun setDefaultInterval(min: Int) = context.dataStore.edit { it[Keys.INTERVAL] = min }
  
-@@ -190,21 +143,29 @@ class SettingsRepository(private val context: Context) {
+@@ -190,21 +138,14 @@ class SettingsRepository(private val context: Context) {
  
      suspend fun setKeywordMatchScope(v: Int) = context.dataStore.edit { it[Keys.KEYWORD_SCOPE] = v }
  
-+    @Deprecated("规则收敛后不再使用：高优先级穿透改为「新建规则」模板")
-     suspend fun setHighPriorityBypass(v: Boolean) = context.dataStore.edit { it[Keys.HIGH_PRIORITY] = v }
- 
+-    suspend fun setHighPriorityBypass(v: Boolean) = context.dataStore.edit { it[Keys.HIGH_PRIORITY] = v }
+-
      suspend fun setScheduleInverse(v: Boolean) = context.dataStore.edit { it[Keys.SCHEDULE_INVERSE] = v }
  
-+    @Deprecated("规则收敛后不再使用：勿扰联动由内置规则承载")
-     suspend fun setDndLinked(v: Boolean) = context.dataStore.edit { it[Keys.DND_LINKED] = v }
- 
-+    @Deprecated("规则收敛后不再使用：铃声联动改为新建规则模板")
-     suspend fun setRingerLinked(v: Boolean) = context.dataStore.edit { it[Keys.RINGER_LINKED] = v }
- 
-+    @Deprecated("规则收敛后不再使用：屏幕联动改为新建规则模板")
-     suspend fun setScreenLinked(v: Boolean) = context.dataStore.edit { it[Keys.SCREEN_LINKED] = v }
- 
-+    @Deprecated("规则收敛后不再使用：日历联动改为新建规则模板")
-     suspend fun setCalendarLinked(v: Boolean) = context.dataStore.edit { it[Keys.CALENDAR_LINKED] = v }
- 
+-    suspend fun setDndLinked(v: Boolean) = context.dataStore.edit { it[Keys.DND_LINKED] = v }
+-
+-    suspend fun setRingerLinked(v: Boolean) = context.dataStore.edit { it[Keys.RINGER_LINKED] = v }
+-
+-    suspend fun setScreenLinked(v: Boolean) = context.dataStore.edit { it[Keys.SCREEN_LINKED] = v }
+-
+-    suspend fun setCalendarLinked(v: Boolean) = context.dataStore.edit { it[Keys.CALENDAR_LINKED] = v }
+-
      suspend fun setThemeMode(v: Int) = context.dataStore.edit { it[Keys.THEME_MODE] = v }
  
      suspend fun setDynamicColor(v: Boolean) = context.dataStore.edit { it[Keys.DYNAMIC_COLOR] = v }
@@ -4496,10 +4502,10 @@ index 6bc63fa..ab48db2 100644
              try {
 diff --git a/app/src/main/java/com/notidoze/app/rules/BuiltinRules.kt b/app/src/main/java/com/notidoze/app/rules/BuiltinRules.kt
 new file mode 100644
-index 0000000..106cdee
+index 0000000..53f462b
 --- /dev/null
 +++ b/app/src/main/java/com/notidoze/app/rules/BuiltinRules.kt
-@@ -0,0 +1,226 @@
+@@ -0,0 +1,310 @@
 +package com.notidoze.app.rules
 +
 +import com.notidoze.app.data.ACTION_NAP
@@ -4562,6 +4568,25 @@ index 0000000..106cdee
 +
 +    /** 「指定应用放行」模板：先选应用，再落成一条 packages 放行规则 */
 +    const val TEMPLATE_BYPASS_APPS = "bypass_apps"
++
++    /** 旧版 seed 的时间布局（相对首次写入时刻，单位 ms） */
++    private const val HEAD_OFFSET_MS = -60_000L
++    private const val SCHEDULE_OFFSET_MS = 3_000_000L
++    private const val BURST_OFFSET_MS = 3_000_001L
++
++    /** 指纹时间容差：同一次 seed 写入的行偶尔会被数据库/时钟抖动影响 */
++    private const val CLUSTER_TOLERANCE_MS = 5_000L
++
++    /** 旧「排除应用」最多按包生成多少条，用于识别 bypass 的时间槽 */
++    private const val BYPASS_SLOT_MAX = 1_000
++
++    /**
++     * DataStore 标记丢失兜底：版本 0 但库里已有规则时按旧版（1）处理，
++     * 走指纹整理而不是重新 seed，避免重复写入 3 条内置。
++     */
++    fun effectiveSeedVersion(storedVersion: Int, hasRules: Boolean): Int =
++        if (storedVersion == SEED_VERSION_NONE && hasRules) SEED_VERSION_LEGACY
++        else storedVersion
 +
 +    /**
 +     * 新装 seed：3 条固定内置 + 旧「排除应用」非空时按包生成 bypass 内置。
@@ -4660,10 +4685,14 @@ index 0000000..106cdee
 +        val deleteIds = mutableListOf<Long>()
 +        var marked = 0
 +        var removed = 0
++        // 先推断本次旧版 seed 的时间基准；推断不出（不足 2 条吻合）则一律保留 USER
++        val seedBase = seedClusterBase(rules)
 +        rules.filter {
 +            !it.appDefault && it.source == RULE_SOURCE_USER && it.seedVersion == null
 +        }.forEach { rule ->
 +            val key = legacyBuiltinKey(rule) ?: return@forEach
++            // 字段完全匹配之外，createdAt 还必须落在旧 seed 的时间簇内
++            if (seedBase == null || !inSeedCluster(rule.createdAt, seedBase, key)) return@forEach
 +            if (key in REMOVED_BUILTIN_KEYS) {
 +                // 启用过的保持原样（继续作为「我的」规则）；未启用的移出列表
 +                if (rule.enabled) return@forEach
@@ -4684,6 +4713,67 @@ index 0000000..106cdee
 +            markedBuiltin = marked,
 +            removedFromList = removed,
 +        )
++    }
++
++    /**
++     * 从旧内置的固定时间槽反推 seed 基准时间：
++     * 只有至少 2 条规则的时间槽能互相印证时才认为存在 seed 时间簇，
++     * 避免把孤立的同形用户规则误判为内置。
++     */
++    fun seedClusterBase(rules: List<RuleDraft>): Long? {
++        val candidates = rules.filter {
++            !it.appDefault && it.source == RULE_SOURCE_USER && it.seedVersion == null
++        }.mapNotNull { rule ->
++            when (val key = legacyBuiltinKey(rule)) {
++                null -> null
++                SEED_KEY_SCHEDULE -> rule.createdAt - SCHEDULE_OFFSET_MS
++                SEED_KEY_BURST -> rule.createdAt - BURST_OFFSET_MS
++                else -> legacyHeadSlot(key)?.let { rule.createdAt - HEAD_OFFSET_MS - it }
++            }
++        }.distinct()
++        if (candidates.isEmpty()) return null
++
++        var best: Long? = null
++        var bestScore = 0
++        candidates.forEach { base ->
++            val score = rules.count { rule ->
++                !rule.appDefault && rule.source == RULE_SOURCE_USER && rule.seedVersion == null &&
++                    legacyBuiltinKey(rule)?.let { inSeedCluster(rule.createdAt, base, it) } == true
++            }
++            if (score > bestScore) {
++                best = base
++                bestScore = score
++            }
++        }
++        return if (bestScore >= 2) best else null
++    }
++
++    /** 旧内置的固定时间槽：勿扰 1、铃声 2、屏幕 3、高优先级 4、日历 5 */
++    private fun legacyHeadSlot(key: String): Long? = when (key) {
++        SEED_KEY_DND -> 1L
++        LEGACY_KEY_RINGER -> 2L
++        LEGACY_KEY_SCREEN -> 3L
++        LEGACY_KEY_HIGH_PRIORITY -> 4L
++        LEGACY_KEY_CALENDAR -> 5L
++        else -> null
++    }
++
++    private fun inSeedCluster(createdAt: Long, base: Long, key: String): Boolean {
++        val delta = createdAt - base
++        return when {
++            key == SEED_KEY_SCHEDULE ->
++                kotlin.math.abs(delta - SCHEDULE_OFFSET_MS) <= CLUSTER_TOLERANCE_MS
++            key == SEED_KEY_BURST ->
++                kotlin.math.abs(delta - BURST_OFFSET_MS) <= CLUSTER_TOLERANCE_MS
++            // bypass 按包顺序占据 head+6.. 的连续槽位，接受该区间
++            key.startsWith(SEED_KEY_BYPASS_PREFIX) -> {
++                val slot = delta - HEAD_OFFSET_MS
++                slot >= 6 && slot <= 6 + BYPASS_SLOT_MAX
++            }
++            else -> legacyHeadSlot(key)?.let { slot ->
++                kotlin.math.abs(delta - HEAD_OFFSET_MS - slot) <= CLUSTER_TOLERANCE_MS
++            } ?: false
++        }
 +    }
 +
 +    /**
@@ -8304,11 +8394,14 @@ index 32d7dbc..de7b779 100644
 +@Composable
 +private fun fmtTime(ts: Long): String = TimeFmt.clock(LocalContext.current, ts)
 diff --git a/app/src/main/java/com/notidoze/app/ui/RulesScreen.kt b/app/src/main/java/com/notidoze/app/ui/RulesScreen.kt
-index fce9d5b..3ccfdd8 100644
+index fce9d5b..8bca2cd 100644
 --- a/app/src/main/java/com/notidoze/app/ui/RulesScreen.kt
 +++ b/app/src/main/java/com/notidoze/app/ui/RulesScreen.kt
-@@ -4,24 +4,38 @@ import android.Manifest
+@@ -2,26 +2,41 @@ package com.notidoze.app.ui
+ 
+ import android.Manifest
  import android.app.Notification
++import androidx.activity.compose.BackHandler
  import androidx.activity.compose.rememberLauncherForActivityResult
  import androidx.activity.result.contract.ActivityResultContracts
 +import androidx.compose.animation.core.Animatable
@@ -8347,7 +8440,7 @@ index fce9d5b..3ccfdd8 100644
  import androidx.compose.material3.AlertDialog
  import androidx.compose.material3.Button
  import androidx.compose.material3.Card
-@@ -33,21 +47,23 @@ import androidx.compose.material3.FilledTonalButton
+@@ -33,21 +48,23 @@ import androidx.compose.material3.FilledTonalButton
  import androidx.compose.material3.FilterChip
  import androidx.compose.material3.HorizontalDivider
  import androidx.compose.material3.Icon
@@ -8374,7 +8467,7 @@ index fce9d5b..3ccfdd8 100644
  import androidx.compose.runtime.mutableIntStateOf
  import androidx.compose.runtime.mutableLongStateOf
  import androidx.compose.runtime.mutableStateOf
-@@ -56,11 +72,21 @@ import androidx.compose.runtime.rememberCoroutineScope
+@@ -56,11 +73,21 @@ import androidx.compose.runtime.rememberCoroutineScope
  import androidx.compose.runtime.setValue
  import androidx.compose.ui.Alignment
  import androidx.compose.ui.Modifier
@@ -8396,7 +8489,7 @@ index fce9d5b..3ccfdd8 100644
  import com.notidoze.app.NotiDozeApp
  import com.notidoze.app.R
  import com.notidoze.app.data.ACTION_DISCARD
-@@ -68,7 +94,6 @@ import com.notidoze.app.data.ACTION_MUTE
+@@ -68,7 +95,6 @@ import com.notidoze.app.data.ACTION_MUTE
  import com.notidoze.app.data.ACTION_NAP
  import com.notidoze.app.data.ACTION_PASS
  import com.notidoze.app.data.AppSettings
@@ -8404,7 +8497,7 @@ index fce9d5b..3ccfdd8 100644
  import com.notidoze.app.data.SYSCOND_BURST
  import com.notidoze.app.data.SYSCOND_CALENDAR
  import com.notidoze.app.data.SYSCOND_DND
-@@ -79,22 +104,88 @@ import com.notidoze.app.data.SYSCOND_SCREEN_ON
+@@ -79,22 +105,91 @@ import com.notidoze.app.data.SYSCOND_SCREEN_ON
  import com.notidoze.app.data.WINDOW_ALL_DAY
  import com.notidoze.app.data.WINDOW_CUSTOM
  import com.notidoze.app.data.WINDOW_INVERSE
@@ -8497,10 +8590,13 @@ index fce9d5b..3ccfdd8 100644
 +    var deleteTarget by remember { mutableStateOf<RuleDraft?>(null) }
 +    var filter by remember { mutableStateOf(RuleFilter.ALL) }
 +    var intervalDialog by remember { mutableStateOf(false) }
++
++    // 系统返回键 / 手势与历史、消息页一致：回首页而不是退出 App
++    BackHandler { onBack() }
  
      deleteTarget?.let { target ->
          AlertDialog(
-@@ -103,7 +194,7 @@ fun RulesSection() {
+@@ -103,7 +198,7 @@ fun RulesSection() {
              text = { Text(stringResource(R.string.rule_delete_confirm_text)) },
              confirmButton = {
                  TextButton(onClick = {
@@ -8509,7 +8605,7 @@ index fce9d5b..3ccfdd8 100644
                      deleteTarget = null
                  }) { Text(stringResource(R.string.delete)) }
              },
-@@ -120,106 +211,273 @@ fun RulesSection() {
+@@ -120,106 +215,273 @@ fun RulesSection() {
              initial = current,
              onDismiss = { editing = null },
              onSave = { rule ->
@@ -8850,7 +8946,7 @@ index fce9d5b..3ccfdd8 100644
          }
      }
  }
-@@ -227,11 +485,11 @@ fun RulesSection() {
+@@ -227,11 +489,11 @@ fun RulesSection() {
  private enum class MoveTarget { TOP, UP, DOWN }
  
  private fun moveRule(
@@ -8865,7 +8961,7 @@ index fce9d5b..3ccfdd8 100644
  ) {
      val index = rules.indexOfFirst { it.id == rule.id }
      if (index < 0) return
-@@ -253,68 +511,240 @@ private fun moveRule(
+@@ -253,68 +515,240 @@ private fun moveRule(
  @OptIn(ExperimentalFoundationApi::class)
  @Composable
  private fun RuleItem(
@@ -8932,7 +9028,8 @@ index fce9d5b..3ccfdd8 100644
 +                .clip(CircleShape)
 +                .background(MaterialTheme.colorScheme.secondaryContainer),
 +            contentAlignment = Alignment.Center,
-+        ) {
+         ) {
+-            Column(Modifier.weight(1f)) {
 +            Text(
 +                position.toString(),
 +                style = MaterialTheme.typography.labelMedium,
@@ -8944,8 +9041,7 @@ index fce9d5b..3ccfdd8 100644
 +                .weight(1f)
 +                .clearAndSetSemantics { contentDescription = spoken },
 +            verticalArrangement = Arrangement.spacedBy(2.dp),
-         ) {
--            Column(Modifier.weight(1f)) {
++        ) {
 +            Row(verticalAlignment = Alignment.CenterVertically) {
                  Text(
 -                    ruleConditionText(rule),
@@ -8980,8 +9076,8 @@ index fce9d5b..3ccfdd8 100644
 +                    maxLines = 2,
 +                    overflow = TextOverflow.Ellipsis,
 +                    color = color,
-+                )
-+            }
+                 )
+             }
 +            // 条件摘要（内置规则标题与条件分开；自定义规则标题即条件摘要）
 +            summaryText?.let {
 +                Text(
@@ -9009,8 +9105,8 @@ index fce9d5b..3ccfdd8 100644
 +                    Icons.Filled.MoreVert,
 +                    contentDescription = stringResource(R.string.more_actions),
 +                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                 )
-             }
++                )
++            }
 +            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
 +                if (builtin) {
 +                    // 内置不可删除，可启停/编辑/恢复默认
@@ -9143,7 +9239,7 @@ index fce9d5b..3ccfdd8 100644
  
  @Composable
  private fun categoryLabel(cat: String): String? = when (cat) {
-@@ -341,7 +771,7 @@ private fun systemLabel(cond: Int): String? = when (cond) {
+@@ -341,7 +775,7 @@ private fun systemLabel(cond: Int): String? = when (cond) {
  }
  
  @Composable
@@ -9152,7 +9248,7 @@ index fce9d5b..3ccfdd8 100644
      val parts = mutableListOf<String>()
      parts += if (rule.packages.isBlank()) stringResource(R.string.scope_all_apps)
      else {
-@@ -353,6 +783,18 @@ private fun ruleConditionText(rule: RuleEntity): String {
+@@ -353,6 +787,18 @@ private fun ruleConditionText(rule: RuleEntity): String {
          .takeIf { it.isNotEmpty() }
          ?.let { parts += it.joinToString("/") }
      systemLabel(rule.systemCondition)?.let { parts += it }
@@ -9171,7 +9267,7 @@ index fce9d5b..3ccfdd8 100644
      if (rule.systemCondition == SYSCOND_BURST) {
          parts += stringResource(
              R.string.burst_detail_fmt,
-@@ -360,22 +802,27 @@ private fun ruleConditionText(rule: RuleEntity): String {
+@@ -360,22 +806,27 @@ private fun ruleConditionText(rule: RuleEntity): String {
              rule.burstCount ?: 5,
          )
      }
@@ -9206,7 +9302,7 @@ index fce9d5b..3ccfdd8 100644
      ACTION_PASS -> stringResource(R.string.rule_pass)
      ACTION_MUTE -> stringResource(R.string.rule_mute)
      ACTION_DISCARD -> stringResource(R.string.action_discard)
-@@ -388,12 +835,12 @@ private fun ruleActionText(rule: RuleEntity): String = when (rule.action) {
+@@ -388,12 +839,12 @@ private fun ruleActionText(rule: RuleEntity): String = when (rule.action) {
  }
  
  /** 规则编辑面板 */
@@ -9222,7 +9318,7 @@ index fce9d5b..3ccfdd8 100644
      onDelete: () -> Unit,
  ) {
      var action by remember { mutableIntStateOf(initial.action) }
-@@ -411,10 +858,66 @@ private fun RuleEditSheet(
+@@ -411,10 +862,66 @@ private fun RuleEditSheet(
      var windowEnd by remember { mutableLongStateOf((initial.windowEndMin ?: (18 * 60)).toLong()) }
      var appPickerOpen by remember { mutableStateOf(false) }
      var windowPickerTarget by remember { mutableStateOf<String?>(null) }
@@ -9290,7 +9386,7 @@ index fce9d5b..3ccfdd8 100644
  
      if (appPickerOpen) {
          AppPickerDialog(
-@@ -465,7 +968,6 @@ private fun RuleEditSheet(
+@@ -465,7 +972,6 @@ private fun RuleEditSheet(
              Modifier
                  .fillMaxWidth()
                  .verticalScroll(rememberScrollState())
@@ -9298,7 +9394,7 @@ index fce9d5b..3ccfdd8 100644
                  .padding(horizontal = 20.dp)
                  .padding(bottom = 24.dp),
              verticalArrangement = Arrangement.spacedBy(18.dp),
-@@ -492,44 +994,93 @@ private fun RuleEditSheet(
+@@ -492,44 +998,93 @@ private fun RuleEditSheet(
                  windowEndMin = windowEnd.toInt(),
              )
              Text(
@@ -9418,7 +9514,7 @@ index fce9d5b..3ccfdd8 100644
              }
  
              // 应用范围
-@@ -557,34 +1108,66 @@ private fun RuleEditSheet(
+@@ -557,34 +1112,66 @@ private fun RuleEditSheet(
                  }
              }
  
@@ -9500,7 +9596,7 @@ index fce9d5b..3ccfdd8 100644
              }
  
              // 系统状态
-@@ -609,7 +1192,7 @@ private fun RuleEditSheet(
+@@ -609,7 +1196,7 @@ private fun RuleEditSheet(
                              onClick = {
                                  systemCondition = value
                                  if (value == SYSCOND_CALENDAR &&
@@ -9509,7 +9605,7 @@ index fce9d5b..3ccfdd8 100644
                                  ) {
                                      calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR)
                                  }
-@@ -619,30 +1202,21 @@ private fun RuleEditSheet(
+@@ -619,30 +1206,21 @@ private fun RuleEditSheet(
                      }
                  }
                  if (systemCondition == SYSCOND_BURST) {
@@ -9555,7 +9651,7 @@ index fce9d5b..3ccfdd8 100644
                  }
              }
  
-@@ -687,6 +1261,8 @@ private fun RuleEditSheet(
+@@ -687,6 +1265,8 @@ private fun RuleEditSheet(
              // 时段
              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                  EditorLabel(stringResource(R.string.window_label))
@@ -9564,7 +9660,7 @@ index fce9d5b..3ccfdd8 100644
                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                      FilterChip(
                          selected = windowMode == WINDOW_ALL_DAY,
-@@ -696,12 +1272,26 @@ private fun RuleEditSheet(
+@@ -696,12 +1276,26 @@ private fun RuleEditSheet(
                      FilterChip(
                          selected = windowMode == WINDOW_CUSTOM,
                          onClick = { windowMode = WINDOW_CUSTOM },
@@ -9593,7 +9689,7 @@ index fce9d5b..3ccfdd8 100644
                      )
                  }
                  if (windowMode != WINDOW_ALL_DAY) {
-@@ -733,44 +1323,45 @@ private fun RuleEditSheet(
+@@ -733,44 +1327,45 @@ private fun RuleEditSheet(
                              FilterChip(
                                  selected = interval == m,
                                  onClick = { interval = m },
@@ -9670,7 +9766,7 @@ index fce9d5b..3ccfdd8 100644
                  }
              }
  
-@@ -779,6 +1370,44 @@ private fun RuleEditSheet(
+@@ -779,6 +1374,44 @@ private fun RuleEditSheet(
      }
  }
  
@@ -10498,7 +10594,7 @@ index 21a050b..6e5988c 100644
          android:textStyle="bold" />
  </LinearLayout>
 diff --git a/app/src/main/res/values-en/strings.xml b/app/src/main/res/values-en/strings.xml
-index 239c2bf..d3505e9 100644
+index 239c2bf..3f70ba4 100644
 --- a/app/src/main/res/values-en/strings.xml
 +++ b/app/src/main/res/values-en/strings.xml
 @@ -3,14 +3,9 @@
@@ -10517,18 +10613,171 @@ index 239c2bf..d3505e9 100644
      <string name="channel_mute">Muted re-posts</string>
      <string name="channel_mute_desc">Muted notifications are re-posted silently here, low importance without heads-up</string>
      <string name="channel_placeholder">Nap placeholder</string>
-@@ -45,9 +40,6 @@
-     <string name="next_wake_label">Next wake-up</string>
+@@ -42,52 +37,23 @@
+     <string name="widget_button_wake_all">Wake all</string>
+ 
+     <!-- Home: status -->
+-    <string name="next_wake_label">Next wake-up</string>
      <string name="no_napping">Nothing napping right now</string>
-     <string name="wake_in_minutes_fmt">Waking %2$d notifications in about %1$d min</string>
+-    <string name="wake_in_minutes_fmt">Waking %2$d notifications in about %1$d min</string>
 -    <string name="stat_napping">Napping</string>
 -    <string name="stat_passed_today">Passed today</string>
 -    <string name="stat_released_today">Woken today</string>
-     <string name="paused_until_fmt">Napping paused until %1$s</string>
-     <string name="resume_nap">Resume napping</string>
+-    <string name="paused_until_fmt">Napping paused until %1$s</string>
+-    <string name="resume_nap">Resume napping</string>
  
-@@ -228,39 +220,6 @@
-     <string name="keyword_rule_delete_confirm_text">Delete this keyword rule?</string>
+     <!-- Home: permissions -->
+     <string name="listener_not_granted_title">Notification access not granted. Napping cannot work.</string>
+-    <string name="open_listener_settings">Grant notification access</string>
+     <string name="perm_post">Post notifications</string>
+-    <string name="perm_exact">Exact alarms</string>
+-    <string name="perm_battery">Battery whitelist</string>
+-    <string name="granted">Granted</string>
+-    <string name="go_settings">Settings</string>
+ 
+     <!-- Home: basics -->
+-    <string name="master_switch">Napping master switch</string>
+-    <string name="master_on_desc">On: new notifications nap first, then wake together</string>
+-    <string name="master_off_desc">Off: all notifications behave as the system default</string>
+     <string name="placeholder_switch">Placeholder notification</string>
+     <string name="placeholder_desc">Keep one placeholder in the status bar while napping, so messages never feel lost</string>
+-    <string name="interval_title">Napping interval</string>
+-    <string name="interval_desc">Napping notifications wake at the next grid point (e.g. 30 min → hourly :00 / :30)</string>
+     <string name="minutes_fmt">%1$d min</string>
+-    <string name="focus_title">Focus session</string>
+-    <string name="focus_desc">New notifications nap until the focus session ends</string>
+-    <string name="focus_until_fmt">Focused until %1$s</string>
+-    <string name="focus_stop">Stop focus</string>
+-    <string name="focus_custom">Custom</string>
+-    <string name="advanced_expand">Show advanced settings</string>
+-    <string name="advanced_collapse">Hide advanced settings</string>
+ 
+     <!-- Home: advanced -->
+     <string name="release_style_title">Wake-up style</string>
+     <string name="style_individual">One by one</string>
+     <string name="style_digest">Merged digest</string>
+-    <string name="schedule_title">Napping hours</string>
+-    <string name="schedule_desc">Nap inside the window and pass outside by default; invert with "Nap outside window"</string>
+-    <string name="schedule_inverse">Invert hours</string>
+-    <string name="schedule_inverse_desc">Nap outside the hours; pass through within</string>
+     <string name="start_time_fmt">Start %1$s</string>
+     <string name="end_time_fmt">End %1$s</string>
+-    <string name="to">to</string>
+     <string name="start_time">Start time</string>
+     <string name="end_time">End time</string>
+     <string name="ok">OK</string>
+@@ -98,48 +64,27 @@
+     <string name="history_keep_desc">Records older than the retention period are cleaned automatically; export CSV to keep them forever</string>
+     <string name="keep_forever">Keep forever</string>
+     <string name="days_fmt">%1$d days</string>
+-    <string name="keyword_title">Bypass keywords</string>
+-    <string name="keyword_desc">Notifications whose title or text hit a keyword skip napping (e.g. OTP, meeting)</string>
+     <string name="keyword_hint">e.g. OTP, meeting</string>
+-    <string name="match_scope_title">Match scope</string>
+     <string name="scope_all">Title + text</string>
+     <string name="scope_title_only">Title only</string>
+     <string name="scope_text_only">Text only</string>
+     <string name="regex_title">Regex mode</string>
+-    <string name="regex_desc">Match as regular expressions, one per line (commas inside a regex are not separators); invalid patterns fall back to plain keywords</string>
+     <string name="save">Save</string>
+-    <string name="bypass_apps_title">Excluded apps</string>
+-    <string name="bypass_apps_desc">Notifications from these apps pass through without napping</string>
+-    <string name="bypass_apps_none">No apps excluded</string>
+-    <string name="bypass_apps_count_fmt">%1$d apps excluded</string>
+     <string name="select_apps">Select apps</string>
+     <string name="high_priority_title">High-priority pass-through</string>
+-    <string name="high_priority_desc">Notifications flagged high priority by the system pass through</string>
+-    <string name="linked_title">Linked pass-through</string>
+     <string name="dnd_link_title">Do Not Disturb</string>
+-    <string name="dnd_link_desc">Pass through while system Do Not Disturb is on</string>
+     <string name="ringer_link_title">Ringer mode</string>
+-    <string name="ringer_link_desc">Pass through while the phone is silent or vibrating</string>
+     <string name="screen_link_title">Screen on</string>
+-    <string name="screen_link_desc">Pass through while the screen is on; nap only when it is off</string>
+     <string name="calendar_link_title">Calendar link</string>
+-    <string name="calendar_link_desc">While a busy calendar event is ongoing, notifications nap until it ends</string>
+-    <string name="calendar_perm_needed">Calendar permission is required to enable this</string>
+     <string name="theme_title">Theme</string>
+     <string name="theme_follow_system">System</string>
+     <string name="theme_light">Light</string>
+     <string name="theme_dark">Dark</string>
+     <string name="dynamic_color_title">Dynamic color</string>
+     <string name="dynamic_color_desc">Follow wallpaper colors (Android 12+)</string>
+-    <string name="burst_title">Burst guard</string>
+-    <string name="burst_desc">When one app floods notifications, later ones nap until the window ends</string>
+     <string name="burst_window">Counting window</string>
+-    <string name="burst_threshold">Threshold</string>
+-    <string name="count_fmt">%1$d items</string>
+ 
+     <!-- Vendor battery hint -->
+-    <string name="vendor_hint_fmt">%1$s power saving may delay wake-ups</string>
+-    <string name="vendor_hint_generic">System power saving may delay wake-ups</string>
+     <string name="vendor_battery_desc">Vendor systems may freeze background apps and delay wake-ups. Add NotiDoze to the battery whitelist / auto-start list.</string>
+     <string name="dismiss_hint">Don\'t show again</string>
+     <string name="vendor_xiaomi">Xiaomi (MIUI / HyperOS)</string>
+@@ -167,108 +112,45 @@
+     <string name="empty_napping">No notifications napping</string>
+     <string name="empty_passed">No passed records yet</string>
+     <string name="empty_released">No woken records yet</string>
+-    <string name="wake_at_fmt">Wake %1$s</string>
+     <string name="snooze_again">Snooze</string>
+     <string name="resnooze">Nap again</string>
+     <string name="wake_now">Wake now</string>
+     <string name="discard">Dismiss</string>
+-    <string name="tag_burst">Burst</string>
+-    <string name="tag_muted">Muted</string>
+     <string name="detail_title">Notification details</string>
+     <string name="detail_open_app">Open app</string>
+-    <string name="posted_at_fmt">Arrived %1$s</string>
+     <string name="planned_wake_fmt">Planned wake %1$s</string>
+     <string name="released_at_fmt">Woken at %1$s</string>
+-    <string name="snooze_sheet_title">Nap a little longer</string>
+-    <string name="in_15min">In 15 minutes</string>
+-    <string name="in_1hour">In 1 hour</string>
+-    <string name="tonight">Tonight</string>
+-    <string name="tomorrow_morning">Tomorrow morning</string>
+-    <string name="custom_time">Custom time</string>
+     <string name="clear_search">Clear</string>
+     <string name="close">Close</string>
+ 
+     <!-- Rules -->
+     <string name="rules_title">Rules</string>
+-    <string name="rules_hint">Apps without a rule follow global settings</string>
+     <string name="search_apps">Search apps</string>
+     <string name="rule_nap_fmt">Nap · %1$s</string>
+     <string name="rule_pass">Pass through</string>
+     <string name="rule_mute">Mute</string>
+-    <string name="follow_global">Follow global</string>
+-    <string name="global_interval">global interval</string>
+-    <string name="interval_desc_short">Nap at the global interval</string>
+-    <string name="rule_keyword_suffix"> · keyword bypass</string>
+     <string name="action_label">Action</string>
+     <string name="action_nap">Nap</string>
+     <string name="action_nap_desc">Pull the notification and wake it up on schedule</string>
+     <string name="action_pass_desc">No napping, keep the system default</string>
+     <string name="action_mute_desc">Pull and re-post immediately without sound</string>
+     <string name="window_label">Active hours</string>
+-    <string name="window_global">Follow global hours</string>
+     <string name="window_all_day">All day</string>
+     <string name="window_custom">Outside window</string>
+     <string name="window_inverse">Inside window</string>
+-    <string name="window_inverse_desc">Pass within the hours, nap outside</string>
+-    <string name="app_keyword_title">Bypass keywords (optional)</string>
+-    <string name="app_keyword_desc">Notifications from this app pass through when they hit a keyword</string>
+-    <string name="rules_app_fmt">Napping rule · %1$s</string>
+ 
+     <!-- Keyword rules -->
+-    <string name="keyword_rules_title">Keyword rules</string>
+-    <string name="keyword_rules_hint">App-independent: any notification matching a keyword is handled by the rule action</string>
+-    <string name="keyword_rule_add">New</string>
+-    <string name="keyword_rule_empty">No keyword rules yet</string>
+-    <string name="app_rules_section">Per-app rules</string>
+-    <string name="keyword_rule_keyword">Keyword</string>
+-    <string name="tag_regex">regex</string>
+     <string name="delete">Delete</string>
+-    <string name="enabled">Enabled</string>
+-    <string name="keyword_rule_delete_confirm_title">Delete rule</string>
+-    <string name="keyword_rule_delete_confirm_text">Delete this keyword rule?</string>
  
      <!-- AI -->
 -    <string name="ai_title">AI features</string>
@@ -10565,9 +10814,10 @@ index 239c2bf..d3505e9 100644
 -    <string name="ai_chat_empty">Ask me things like: "What kinds of notifications are most common?", "Which apps disturb me most?", "Summarize important messages I missed today"</string>
 -
      <!-- Decision reasons -->
-     <string name="nap_reason_fmt">Napping because: %1$s</string>
-     <string name="pass_reason_fmt">Passed because: %1$s</string>
-@@ -269,6 +228,8 @@
+-    <string name="nap_reason_fmt">Napping because: %1$s</string>
+-    <string name="pass_reason_fmt">Passed because: %1$s</string>
+     <string name="reason_self_app">From NotiDoze itself</string>
+     <string name="reason_rule_nap">Matched a rule, napping by interval</string>
      <string name="reason_rule_app">App default behavior</string>
      <string name="reason_discard">Notification was dismissed</string>
      <string name="reason_line_fmt">Reason: %1$s</string>
@@ -10576,10 +10826,25 @@ index 239c2bf..d3505e9 100644
      <string name="reason_master_off">Master switch is off</string>
      <string name="reason_paused">Napping is paused</string>
      <string name="reason_system">System or ongoing notification, not intercepted</string>
-@@ -313,12 +274,8 @@
-     <string name="app_keyword_add">Add keyword rule</string>
-     <string name="kw_rule_disabled">Disabled</string>
-     <string name="window_global_desc">Follows the global "Napping hours" on Home; a custom or inverse window on this rule takes precedence</string>
+@@ -282,7 +164,6 @@
+     <string name="reason_high_priority">High-priority pass-through</string>
+     <string name="reason_rule_pass">Passed by app rule</string>
+     <string name="reason_rule_mute">Muted by app rule</string>
+-    <string name="reason_keyword_rule">Matched a keyword rule</string>
+     <string name="reason_out_of_window">Outside napping hours</string>
+     <string name="reason_nap_burst">Burst guard: app flooded notifications</string>
+     <string name="reason_nap_grid">Napping at the set interval</string>
+@@ -306,62 +187,29 @@
+     <string name="diag_empty">No records</string>
+ 
+     <!-- Nap window / keyword rule scope -->
+-    <string name="nap_in_window">Nap inside window</string>
+-    <string name="nap_out_window">Nap outside window</string>
+-    <string name="kw_rule_scope_fmt">Applies to: %1$s</string>
+-    <string name="app_keyword_empty">No keyword rules for this app yet</string>
+-    <string name="app_keyword_add">Add keyword rule</string>
+-    <string name="kw_rule_disabled">Disabled</string>
+-    <string name="window_global_desc">Follows the global "Napping hours" on Home; a custom or inverse window on this rule takes precedence</string>
 -    <string name="more_expand">More settings</string>
 -    <string name="more_collapse">Collapse more settings</string>
 -    <string name="diag_ai">AI importance judge</string>
@@ -10587,27 +10852,39 @@ index 239c2bf..d3505e9 100644
      <string name="rule_edit">Edit rule</string>
 -    <string name="rule_order_hint">Rules match top-down; the first hit wins, otherwise global fallback applies</string>
      <string name="rules_empty">No rules yet. A rule decides which notifications pass, get muted, or nap — scope by apps, match keywords, restrict to hours. Tap "New rule" to start</string>
-     <string name="rule_action_fmt">→ %1$s</string>
+-    <string name="rule_action_fmt">→ %1$s</string>
      <string name="keyword_chip_fmt">contains \"%1$s\"</string>
-@@ -335,7 +292,6 @@
+     <string name="scope_apps_title">App scope</string>
+     <string name="scope_all_apps">All apps</string>
+     <string name="scope_pick_apps">Pick apps</string>
+     <string name="selected_apps_fmt">%1$d apps</string>
+     <string name="keyword_optional">Keyword (optional, blank = any)</string>
+-    <string name="window_custom_desc">The rule applies only inside the window; outside it is skipped and matching continues</string>
+     <string name="rule_delete_confirm_title">Delete rule</string>
+     <string name="rule_delete_confirm_text">Delete this rule?</string>
+-    <string name="quick_pause">Pause 1 hour</string>
+-    <string name="quick_focus">Focus 1 hour</string>
      <string name="quick_wake_all">Wake all</string>
-     <string name="section_pass_conditions">Pass conditions</string>
-     <string name="section_fallback">Global fallback</string>
+-    <string name="section_pass_conditions">Pass conditions</string>
+-    <string name="section_fallback">Global fallback</string>
 -    <string name="section_look_ai">Appearance &amp; AI</string>
      <string name="move_top">Move to top</string>
      <string name="move_up">Move up</string>
      <string name="move_down">Move down</string>
-@@ -346,22 +302,15 @@
-     <string name="fallback_burst_fmt">Burst guard: %1$s</string>
-     <string name="on">On</string>
-     <string name="off">Off</string>
+-    <string name="fallback_title">Global fallback (when no rule matches)</string>
+-    <string name="fallback_interval_fmt">Default nap interval: %1$s</string>
+-    <string name="fallback_schedule_fmt">Napping hours: %1$s</string>
+-    <string name="fallback_schedule_on">%1$s - %2$s</string>
+-    <string name="fallback_burst_fmt">Burst guard: %1$s</string>
+-    <string name="on">On</string>
+-    <string name="off">Off</string>
 -    <string name="tab_home">Home</string>
 -    <string name="tab_analytics">Messages</string>
 -    <string name="subtab_stats">Stats</string>
 -    <string name="subtab_history">Records</string>
 -    <string name="settings_title">Settings</string>
      <string name="back">Back</string>
-     <string name="settings_section_strategy">Interception strategy</string>
+-    <string name="settings_section_strategy">Interception strategy</string>
      <string name="settings_section_data">Data</string>
      <string name="settings_section_about">Diagnostics &amp; about</string>
 -    <string name="about_version_fmt">NotiDoze %1$s</string>
@@ -10621,7 +10898,7 @@ index 239c2bf..d3505e9 100644
      <string name="perm_listener">Notification access</string>
      <string name="perm_alarm">Exact alarms</string>
      <string name="perm_calendar">Calendar access</string>
-@@ -374,18 +323,7 @@
+@@ -374,41 +222,45 @@
      <string name="more_actions">More actions</string>
      <string name="open_failed">Cannot open this app</string>
      <string name="inbox_summary_fmt">%1$d napping · next wake %2$s</string>
@@ -10637,12 +10914,18 @@ index 239c2bf..d3505e9 100644
 -    <string name="range_all_apps">All apps</string>
 -    <string name="rule_ai">AI importance</string>
 -    <string name="rule_ai_desc">AI decides importance on hit: important wakes immediately, otherwise naps normally</string>
-     <string name="settings_section_nap">Napping</string>
-     <string name="master_on_short">On</string>
-     <string name="master_off_short">Paused</string>
-@@ -399,16 +337,37 @@
-     <string name="inbox_swipe_hint">Swipe right to wake · left to dismiss</string>
-     <string name="master_off_title">Paused</string>
+-    <string name="settings_section_nap">Napping</string>
+-    <string name="master_on_short">On</string>
+-    <string name="master_off_short">Paused</string>
+     <string name="inbox_title">Napping</string>
+     <string name="inbox_empty_title">Nothing is napping right now</string>
+     <string name="inbox_empty_desc">New notifications wait here; swipe right to wake, left to discard</string>
+     <string name="nap_detail_title">Notification</string>
+     <string name="nap_detail_meta_fmt">%1$s · received %2$s</string>
+     <string name="nap_detail_plan_fmt">Scheduled for %1$s</string>
+-    <string name="session_active_desc">New notifications stay quiet during this time</string>
+-    <string name="inbox_swipe_hint">Swipe right to wake · left to dismiss</string>
+-    <string name="master_off_title">Paused</string>
      <string name="master_off_hint">Turn the master switch on to start napping new notifications</string>
 -    <string name="rules_subtitle_fmt">%1$d rules · first hit wins, long-press to reorder</string>
 -    <string name="fallback_summary_fmt">When no rule matches: nap %1$s</string>
@@ -10685,7 +10968,21 @@ index 239c2bf..d3505e9 100644
      <string name="mode_nap">Nap</string>
      <string name="mode_focus">Focus</string>
      <string name="mode_pause">Pause</string>
-@@ -452,8 +411,6 @@
+@@ -417,13 +269,8 @@
+     <string name="nap_interval_label">Nap interval</string>
+     <string name="focus_duration_label">Focus duration</string>
+     <string name="pause_duration_label">Pause duration</string>
+-    <string name="custom_minutes">Custom</string>
+     <string name="clear_napping">Clear all</string>
+     <string name="clear_napping_confirm">These notifications will not wake and remain in Messages. Clear them?</string>
+-    <string name="section_builtin_rules">Built-in rules</string>
+-    <string name="section_custom_rules">Custom rules</string>
+-    <string name="builtin_schedule_summary_fmt">%1$s – %2$s · pass outside hours</string>
+-    <string name="builtin_burst_summary_fmt">More than %2$d in %1$d min · nap to window end</string>
+     <string name="rule_apps_count_fmt">%1$d apps</string>
+     <string name="rule_categories_label">Notification type</string>
+     <string name="rule_system_label">System state</string>
+@@ -452,8 +299,6 @@
      <string name="action_discard_desc">Remove the notification: no alert, no nap, record kept in Messages</string>
      <string name="status_discarded">Dismissed</string>
      <string name="behavior_discard">Always dismiss</string>
@@ -10694,7 +10991,7 @@ index 239c2bf..d3505e9 100644
      <string name="messages_title">Messages</string>
      <string name="messages_all_title">All messages</string>
      <string name="messages_empty">No messages yet</string>
-@@ -466,16 +423,7 @@
+@@ -466,22 +311,89 @@
      <string name="app_message_empty">No messages from this app yet</string>
  
      <!-- Analytics -->
@@ -10711,9 +11008,10 @@ index 239c2bf..d3505e9 100644
      <!-- CSV export -->
      <string name="csv_header">Status,App,Package,Title,Text,Arrived,Planned wake,Woken at,Muted</string>
      <string name="status_napping">Napping</string>
-@@ -484,4 +432,83 @@
+     <string name="status_passed">Passed</string>
+     <string name="status_released">Woken</string>
      <string name="status_cancelled">Discarded</string>
-     <string name="yes">Yes</string>
+-    <string name="yes">Yes</string>
      <string name="no">No</string>
 +    <string name="perm_checklist_title">Wake-up reliability check</string>
 +    <string name="perm_checklist_desc">The items below are not ready; notifications may not be intercepted or wake-ups may be delayed.</string>
@@ -10735,7 +11033,6 @@ index 239c2bf..d3505e9 100644
 +    <string name="perm_summary_fmt">%1$d item(s) left</string>
 +    <string name="perm_expand">Expand</string>
 +    <string name="perm_collapse">Collapse</string>
-+    <string name="perm_vendor_unknown">Not set</string>
 +    <string name="perm_optional_note">Optional: snoozing and wake-ups work without it</string>
 +    <string name="pause_confirm_title">Pausing wakes notifications now</string>
 +    <string name="pause_confirm_text_fmt">%1$d notification(s) are napping. Pausing wakes them immediately; new notifications pass through afterwards.</string>
@@ -10772,7 +11069,6 @@ index 239c2bf..d3505e9 100644
 +    <!-- Diagnostics & global usability -->
 +    <string name="diag_copy">Copy diagnostics</string>
 +    <string name="diag_copied">Copied to clipboard</string>
-+    <string name="diag_copy_failed">Copy failed</string>
 +    <string name="diag_selftest_ok_fmt">Chain OK (%1$s)</string>
 +    <string name="diag_selftest_fail">Self-test not triggered</string>
 +    <string name="diag_selftest_wait">Running self-test…</string>
@@ -10829,7 +11125,7 @@ index ca77f4f..99ff829 100644
 +    <color name="widget_button_label">#FFFFFFFF</color>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 30bae0c..90df4fe 100644
+index 30bae0c..7cef3b6 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -3,14 +3,9 @@
@@ -10848,18 +11144,171 @@ index 30bae0c..90df4fe 100644
      <string name="channel_mute">静音重发</string>
      <string name="channel_mute_desc">静音动作的通知从这里无声重发，低重要性不弹横幅</string>
      <string name="channel_placeholder">打盹占位</string>
-@@ -45,9 +40,6 @@
-     <string name="next_wake_label">下次叫醒</string>
+@@ -42,52 +37,23 @@
+     <string name="widget_button_wake_all">全部叫醒</string>
+ 
+     <!-- 首页：状态 -->
+-    <string name="next_wake_label">下次叫醒</string>
      <string name="no_napping">暂无打盹中的通知</string>
-     <string name="wake_in_minutes_fmt">约 %1$d 分钟后叫醒 %2$d 条通知</string>
+-    <string name="wake_in_minutes_fmt">约 %1$d 分钟后叫醒 %2$d 条通知</string>
 -    <string name="stat_napping">打盹中</string>
 -    <string name="stat_passed_today">今日放行</string>
 -    <string name="stat_released_today">今日叫醒</string>
-     <string name="paused_until_fmt">打盹已暂停至 %1$s</string>
-     <string name="resume_nap">恢复打盹</string>
+-    <string name="paused_until_fmt">打盹已暂停至 %1$s</string>
+-    <string name="resume_nap">恢复打盹</string>
  
-@@ -228,39 +220,6 @@
-     <string name="keyword_rule_delete_confirm_text">确定删除该关键字规则？</string>
+     <!-- 首页：权限 -->
+     <string name="listener_not_granted_title">尚未授予通知使用权，通知打盹无法工作</string>
+-    <string name="open_listener_settings">去开启通知使用权</string>
+     <string name="perm_post">发送通知</string>
+-    <string name="perm_exact">精确闹钟</string>
+-    <string name="perm_battery">电池白名单</string>
+-    <string name="granted">已授予</string>
+-    <string name="go_settings">去设置</string>
+ 
+     <!-- 首页：基础设置 -->
+-    <string name="master_switch">打盹总开关</string>
+-    <string name="master_on_desc">已开启：新通知先打盹，到点统一叫醒</string>
+-    <string name="master_off_desc">已关闭：所有通知保持系统原样</string>
+     <string name="placeholder_switch">替身通知</string>
+     <string name="placeholder_desc">打盹期间在状态栏保留一条占位提示，避免以为消息丢失</string>
+-    <string name="interval_title">打盹间隔</string>
+-    <string name="interval_desc">打盹中的通知在下一个网格点统一叫醒（如 30 分钟 → 每小时 :00 / :30）</string>
+     <string name="minutes_fmt">%1$d 分钟</string>
+-    <string name="focus_title">专注会话</string>
+-    <string name="focus_desc">专注期间新通知自动打盹到专注结束</string>
+-    <string name="focus_until_fmt">专注至 %1$s</string>
+-    <string name="focus_stop">停止专注</string>
+-    <string name="focus_custom">自定义</string>
+-    <string name="advanced_expand">展开高级设置</string>
+-    <string name="advanced_collapse">收起高级设置</string>
+ 
+     <!-- 首页：高级设置 -->
+     <string name="release_style_title">叫醒方式</string>
+     <string name="style_individual">逐条叫醒</string>
+     <string name="style_digest">合并摘要</string>
+-    <string name="schedule_title">打盹时段</string>
+-    <string name="schedule_desc">按时段决定何时打盹：默认时段内打盹、时段外直接放行，可用「时段外打盹」反转</string>
+-    <string name="schedule_inverse">反向作息</string>
+-    <string name="schedule_inverse_desc">时段外打盹，时段内直接放行</string>
+     <string name="start_time_fmt">开始 %1$s</string>
+     <string name="end_time_fmt">结束 %1$s</string>
+-    <string name="to">至</string>
+     <string name="start_time">开始时间</string>
+     <string name="end_time">结束时间</string>
+     <string name="ok">确定</string>
+@@ -98,48 +64,27 @@
+     <string name="history_keep_desc">所有记录超过保留期后自动清理，导出 CSV 可永久留存</string>
+     <string name="keep_forever">不自动清理</string>
+     <string name="days_fmt">%1$d 天</string>
+-    <string name="keyword_title">放行关键字</string>
+-    <string name="keyword_desc">标题或内容命中关键字的通知不打盹，直接送达（如：验证码、开会）</string>
+     <string name="keyword_hint">例如: 验证码, 会议</string>
+-    <string name="match_scope_title">匹配范围</string>
+     <string name="scope_all">标题+正文</string>
+     <string name="scope_title_only">仅标题</string>
+     <string name="scope_text_only">仅正文</string>
+     <string name="regex_title">正则模式</string>
+-    <string name="regex_desc">按正则表达式匹配，多条正则用换行分隔（正则中的逗号不作为分隔符）；非法表达式自动按普通关键字处理</string>
+     <string name="save">保存</string>
+-    <string name="bypass_apps_title">排除应用</string>
+-    <string name="bypass_apps_desc">这些应用的通知不打盹，直接送达</string>
+-    <string name="bypass_apps_none">未排除任何应用</string>
+-    <string name="bypass_apps_count_fmt">已排除 %1$d 个应用</string>
+     <string name="select_apps">选择应用</string>
+     <string name="high_priority_title">高优先级穿透</string>
+-    <string name="high_priority_desc">系统标记为高优先级的通知直接放行</string>
+-    <string name="linked_title">联动放行</string>
+     <string name="dnd_link_title">勿扰联动</string>
+-    <string name="dnd_link_desc">系统勿扰模式开启时通知直接放行</string>
+     <string name="ringer_link_title">铃声联动</string>
+-    <string name="ringer_link_desc">手机静音或振动时通知直接放行</string>
+     <string name="screen_link_title">屏幕联动</string>
+-    <string name="screen_link_desc">亮屏时通知直接放行，熄屏后才打盹</string>
+     <string name="calendar_link_title">日历联动</string>
+-    <string name="calendar_link_desc">日历中有忙碌日程时，通知打盹到日程结束</string>
+-    <string name="calendar_perm_needed">启用前需授予读取日历权限</string>
+     <string name="theme_title">主题</string>
+     <string name="theme_follow_system">跟随系统</string>
+     <string name="theme_light">浅色</string>
+     <string name="theme_dark">深色</string>
+     <string name="dynamic_color_title">动态取色</string>
+     <string name="dynamic_color_desc">跟随壁纸配色（Android 12+）</string>
+-    <string name="burst_title">防轰炸</string>
+-    <string name="burst_desc">同一应用短时间刷屏时，超阈值后的通知自动打盹到窗口末尾</string>
+     <string name="burst_window">统计窗口</string>
+-    <string name="burst_threshold">触发阈值</string>
+-    <string name="count_fmt">%1$d 条</string>
+ 
+     <!-- 厂商电池引导 -->
+-    <string name="vendor_hint_fmt">%1$s 的省电策略可能延迟叫醒</string>
+-    <string name="vendor_hint_generic">系统省电策略可能延迟叫醒</string>
+     <string name="vendor_battery_desc">厂商系统会冻结后台应用，导致到点无法准时叫醒。建议把「通知打盹」加入电池白名单 / 自启动名单。</string>
+     <string name="dismiss_hint">不再提示</string>
+     <string name="vendor_xiaomi">小米（MIUI / 澎湃OS）</string>
+@@ -167,108 +112,45 @@
+     <string name="empty_napping">没有正在打盹的通知</string>
+     <string name="empty_passed">还没有放行记录</string>
+     <string name="empty_released">还没有叫醒记录</string>
+-    <string name="wake_at_fmt">叫醒 %1$s</string>
+     <string name="snooze_again">再打盹</string>
+     <string name="resnooze">重新打盹</string>
+     <string name="wake_now">立即叫醒</string>
+     <string name="discard">清除</string>
+-    <string name="tag_burst">防轰炸</string>
+-    <string name="tag_muted">静音</string>
+     <string name="detail_title">通知详情</string>
+     <string name="detail_open_app">打开应用</string>
+-    <string name="posted_at_fmt">到达 %1$s</string>
+     <string name="planned_wake_fmt">计划叫醒 %1$s</string>
+     <string name="released_at_fmt">叫醒于 %1$s</string>
+-    <string name="snooze_sheet_title">再打盹一会儿</string>
+-    <string name="in_15min">15 分钟后</string>
+-    <string name="in_1hour">1 小时后</string>
+-    <string name="tonight">今晚</string>
+-    <string name="tomorrow_morning">明早</string>
+-    <string name="custom_time">自定义时刻</string>
+     <string name="clear_search">清空</string>
+     <string name="close">关闭</string>
+ 
+     <!-- 规则 -->
+     <string name="rules_title">规则</string>
+-    <string name="rules_hint">未设置的 App 跟随全局</string>
+     <string name="search_apps">搜索应用</string>
+     <string name="rule_nap_fmt">打盹 · %1$s</string>
+     <string name="rule_pass">直接放行</string>
+     <string name="rule_mute">静音</string>
+-    <string name="follow_global">跟随全局</string>
+-    <string name="global_interval">全局间隔</string>
+-    <string name="interval_desc_short">按全局间隔打盹</string>
+-    <string name="rule_keyword_suffix"> · 关键字放行</string>
+     <string name="action_label">动作</string>
+     <string name="action_nap">打盹</string>
+     <string name="action_nap_desc">撤下通知，到点统一叫醒</string>
+     <string name="action_pass_desc">不打盹，保持系统原样</string>
+     <string name="action_mute_desc">撤下后立即无声重发，不打扰</string>
+     <string name="window_label">生效时段</string>
+-    <string name="window_global">跟随全局作息</string>
+     <string name="window_all_day">全天</string>
+     <string name="window_custom">时段外生效</string>
+     <string name="window_inverse">时段内生效</string>
+-    <string name="window_inverse_desc">时段内放行，时段外打盹</string>
+-    <string name="app_keyword_title">放行关键字（可选）</string>
+-    <string name="app_keyword_desc">该 App 通知命中关键字时直接放行</string>
+-    <string name="rules_app_fmt">打盹规则 · %1$s</string>
+ 
+     <!-- 关键字规则 -->
+-    <string name="keyword_rules_title">关键字规则</string>
+-    <string name="keyword_rules_hint">不绑定 App，任意通知命中关键字即按动作处理</string>
+-    <string name="keyword_rule_add">新建</string>
+-    <string name="keyword_rule_empty">暂无关键字规则</string>
+-    <string name="app_rules_section">按应用规则</string>
+-    <string name="keyword_rule_keyword">关键字</string>
+-    <string name="tag_regex">正则</string>
+     <string name="delete">删除</string>
+-    <string name="enabled">启用</string>
+-    <string name="keyword_rule_delete_confirm_title">删除规则</string>
+-    <string name="keyword_rule_delete_confirm_text">确定删除该关键字规则？</string>
  
      <!-- AI 智能 -->
 -    <string name="ai_title">AI 智能</string>
@@ -10896,9 +11345,10 @@ index 30bae0c..90df4fe 100644
 -    <string name="ai_chat_empty">向我提问，例如：「最近哪类通知最多？」「哪些应用最打扰我？」「帮我总结今天错过的重要消息」</string>
 -
      <!-- 决策原因 -->
-     <string name="nap_reason_fmt">打盹原因：%1$s</string>
-     <string name="pass_reason_fmt">放行原因：%1$s</string>
-@@ -269,6 +228,8 @@
+-    <string name="nap_reason_fmt">打盹原因：%1$s</string>
+-    <string name="pass_reason_fmt">放行原因：%1$s</string>
+     <string name="reason_self_app">来自本应用的通知</string>
+     <string name="reason_rule_nap">命中规则，按间隔打盹</string>
      <string name="reason_rule_app">应用默认行为</string>
      <string name="reason_discard">通知已被清除</string>
      <string name="reason_line_fmt">原因：%1$s</string>
@@ -10907,10 +11357,25 @@ index 30bae0c..90df4fe 100644
      <string name="reason_master_off">打盹总闸已关闭</string>
      <string name="reason_paused">打盹已暂停</string>
      <string name="reason_system">系统或常驻通知，不拦截</string>
-@@ -313,12 +274,8 @@
-     <string name="app_keyword_add">添加关键字规则</string>
-     <string name="kw_rule_disabled">已停用</string>
-     <string name="window_global_desc">跟随首页「打盹时段」；选择自定义或反向时段时以本规则为准</string>
+@@ -282,7 +164,6 @@
+     <string name="reason_high_priority">高优先级穿透</string>
+     <string name="reason_rule_pass">应用规则放行</string>
+     <string name="reason_rule_mute">应用规则静音</string>
+-    <string name="reason_keyword_rule">关键字规则命中</string>
+     <string name="reason_out_of_window">不在打盹时段内</string>
+     <string name="reason_nap_burst">防轰炸：同应用刷屏超阈值</string>
+     <string name="reason_nap_grid">按设定的间隔打盹</string>
+@@ -306,62 +187,29 @@
+     <string name="diag_empty">暂无记录</string>
+ 
+     <!-- 打盹时段 / 关键字规则作用范围 -->
+-    <string name="nap_in_window">时段内打盹</string>
+-    <string name="nap_out_window">时段外打盹</string>
+-    <string name="kw_rule_scope_fmt">作用于：%1$s</string>
+-    <string name="app_keyword_empty">该应用暂无关键字规则</string>
+-    <string name="app_keyword_add">添加关键字规则</string>
+-    <string name="kw_rule_disabled">已停用</string>
+-    <string name="window_global_desc">跟随首页「打盹时段」；选择自定义或反向时段时以本规则为准</string>
 -    <string name="more_expand">更多设置</string>
 -    <string name="more_collapse">收起更多设置</string>
 -    <string name="diag_ai">AI 智能判定</string>
@@ -10918,27 +11383,39 @@ index 30bae0c..90df4fe 100644
      <string name="rule_edit">编辑规则</string>
 -    <string name="rule_order_hint">规则从上到下依次匹配，第一条命中的生效；未命中走全局兜底</string>
      <string name="rules_empty">还没有规则。规则决定哪些通知放行、静音或打盹：可限定应用、按关键词匹配、指定生效时段。点击「新建规则」开始</string>
-     <string name="rule_action_fmt">→ %1$s</string>
+-    <string name="rule_action_fmt">→ %1$s</string>
      <string name="keyword_chip_fmt">含「%1$s」</string>
-@@ -335,7 +292,6 @@
+     <string name="scope_apps_title">应用范围</string>
+     <string name="scope_all_apps">全部应用</string>
+     <string name="scope_pick_apps">指定应用</string>
+     <string name="selected_apps_fmt">%1$d 个应用</string>
+     <string name="keyword_optional">关键词（可选，留空 = 不限）</string>
+-    <string name="window_custom_desc">该规则仅按时段生效：时段外跳过本条、继续匹配后续规则</string>
+     <string name="rule_delete_confirm_title">删除规则</string>
+     <string name="rule_delete_confirm_text">确定删除该规则？</string>
+-    <string name="quick_pause">暂停 1 小时</string>
+-    <string name="quick_focus">专注 1 小时</string>
      <string name="quick_wake_all">全部叫醒</string>
-     <string name="section_pass_conditions">放行条件</string>
-     <string name="section_fallback">全局兜底</string>
+-    <string name="section_pass_conditions">放行条件</string>
+-    <string name="section_fallback">全局兜底</string>
 -    <string name="section_look_ai">外观与 AI</string>
      <string name="move_top">置顶</string>
      <string name="move_up">上移</string>
      <string name="move_down">下移</string>
-@@ -346,22 +302,15 @@
-     <string name="fallback_burst_fmt">防轰炸：%1$s</string>
-     <string name="on">开</string>
-     <string name="off">关</string>
+-    <string name="fallback_title">全局兜底（未命中任何规则时）</string>
+-    <string name="fallback_interval_fmt">默认打盹间隔：%1$s</string>
+-    <string name="fallback_schedule_fmt">打盹时段：%1$s</string>
+-    <string name="fallback_schedule_on">%1$s - %2$s</string>
+-    <string name="fallback_burst_fmt">防轰炸：%1$s</string>
+-    <string name="on">开</string>
+-    <string name="off">关</string>
 -    <string name="tab_home">首页</string>
 -    <string name="tab_analytics">消息</string>
 -    <string name="subtab_stats">统计</string>
 -    <string name="subtab_history">记录</string>
 -    <string name="settings_title">设置</string>
      <string name="back">返回</string>
-     <string name="settings_section_strategy">拦截策略</string>
+-    <string name="settings_section_strategy">拦截策略</string>
      <string name="settings_section_data">数据</string>
      <string name="settings_section_about">诊断与关于</string>
 -    <string name="about_version_fmt">NotiDoze %1$s</string>
@@ -10952,7 +11429,7 @@ index 30bae0c..90df4fe 100644
      <string name="perm_listener">通知使用权</string>
      <string name="perm_alarm">精确闹钟</string>
      <string name="perm_calendar">日历读取</string>
-@@ -374,18 +323,7 @@
+@@ -374,41 +222,45 @@
      <string name="more_actions">更多操作</string>
      <string name="open_failed">无法打开该应用</string>
      <string name="inbox_summary_fmt">%1$d 条打盹中 · 最近 %2$s 叫醒</string>
@@ -10968,12 +11445,18 @@ index 30bae0c..90df4fe 100644
 -    <string name="range_all_apps">全部应用</string>
 -    <string name="rule_ai">AI 智能判定</string>
 -    <string name="rule_ai_desc">命中后由 AI 判断重要性：重要立即叫醒，不重要正常打盹</string>
-     <string name="settings_section_nap">打盹参数</string>
-     <string name="master_on_short">运行中</string>
-     <string name="master_off_short">已停止</string>
-@@ -399,16 +337,37 @@
-     <string name="inbox_swipe_hint">右滑叫醒 · 左滑清除</string>
-     <string name="master_off_title">已停止</string>
+-    <string name="settings_section_nap">打盹参数</string>
+-    <string name="master_on_short">运行中</string>
+-    <string name="master_off_short">已停止</string>
+     <string name="inbox_title">打盹中</string>
+     <string name="inbox_empty_title">暂时没有打盹中的通知</string>
+     <string name="inbox_empty_desc">新通知会先暂存在这里；右滑立即叫醒，左滑丢弃</string>
+     <string name="nap_detail_title">通知详情</string>
+     <string name="nap_detail_meta_fmt">%1$s · 到达 %2$s</string>
+     <string name="nap_detail_plan_fmt">计划叫醒 %1$s</string>
+-    <string name="session_active_desc">这段时间内新通知不会打扰你</string>
+-    <string name="inbox_swipe_hint">右滑叫醒 · 左滑清除</string>
+-    <string name="master_off_title">已停止</string>
      <string name="master_off_hint">打开总开关后，新通知才会开始打盹</string>
 -    <string name="rules_subtitle_fmt">共 %1$d 条 · 首条命中生效，长按可排序</string>
 -    <string name="fallback_summary_fmt">未命中任何规则时：打盹 %1$s</string>
@@ -11016,7 +11499,21 @@ index 30bae0c..90df4fe 100644
      <string name="mode_nap">打盹</string>
      <string name="mode_focus">专注</string>
      <string name="mode_pause">暂停</string>
-@@ -452,8 +411,6 @@
+@@ -417,13 +269,8 @@
+     <string name="nap_interval_label">打盹周期</string>
+     <string name="focus_duration_label">专注时长</string>
+     <string name="pause_duration_label">暂停时长</string>
+-    <string name="custom_minutes">自定义</string>
+     <string name="clear_napping">全部清空</string>
+     <string name="clear_napping_confirm">清空后这些通知不会叫醒，可在消息页查看记录。确定清空？</string>
+-    <string name="section_builtin_rules">内置规则</string>
+-    <string name="section_custom_rules">自定义规则</string>
+-    <string name="builtin_schedule_summary_fmt">%1$s – %2$s · 时段外放行</string>
+-    <string name="builtin_burst_summary_fmt">%1$d 分钟内超过 %2$d 条 · 打盹到窗口末尾</string>
+     <string name="rule_apps_count_fmt">%1$d 个应用</string>
+     <string name="rule_categories_label">通知类型</string>
+     <string name="rule_system_label">系统状态</string>
+@@ -452,8 +299,6 @@
      <string name="action_discard_desc">直接清除通知：不提醒、不打盹，仅保留在消息记录里</string>
      <string name="status_discarded">已清除</string>
      <string name="behavior_discard">直接清除</string>
@@ -11025,7 +11522,7 @@ index 30bae0c..90df4fe 100644
      <string name="messages_title">消息</string>
      <string name="messages_all_title">全部消息</string>
      <string name="messages_empty">还没有出现过的消息</string>
-@@ -466,16 +423,7 @@
+@@ -466,22 +311,89 @@
      <string name="app_message_empty">该应用还没有消息</string>
  
      <!-- 分析 -->
@@ -11042,9 +11539,10 @@ index 30bae0c..90df4fe 100644
      <!-- CSV 导出 -->
      <string name="csv_header">状态,应用,包名,标题,内容,送达时间,计划叫醒,实际叫醒,静音</string>
      <string name="status_napping">打盹中</string>
-@@ -484,4 +432,83 @@
+     <string name="status_passed">已放行</string>
+     <string name="status_released">已叫醒</string>
      <string name="status_cancelled">已撤回</string>
-     <string name="yes">是</string>
+-    <string name="yes">是</string>
      <string name="no">否</string>
 +    <string name="perm_checklist_title">叫醒可靠性检查</string>
 +    <string name="perm_checklist_desc">以下项目未就绪，可能导致通知无法拦截或叫醒延迟</string>
@@ -11066,7 +11564,6 @@ index 30bae0c..90df4fe 100644
 +    <string name="perm_summary_fmt">还需完成 %1$d 项</string>
 +    <string name="perm_expand">展开</string>
 +    <string name="perm_collapse">收起</string>
-+    <string name="perm_vendor_unknown">未设置</string>
 +    <string name="perm_optional_note">可选优化：未开启也能正常拦截与叫醒</string>
 +    <string name="pause_confirm_title">暂停会立即叫醒</string>
 +    <string name="pause_confirm_text_fmt">队列中有 %1$d 条打盹中的通知，暂停后会立即叫醒它们，之后的新通知直接放行。</string>
@@ -11103,7 +11600,6 @@ index 30bae0c..90df4fe 100644
 +    <!-- 诊断与全局可用性 -->
 +    <string name="diag_copy">复制诊断信息</string>
 +    <string name="diag_copied">已复制到剪贴板</string>
-+    <string name="diag_copy_failed">复制失败</string>
 +    <string name="diag_selftest_ok_fmt">链路正常（%1$s）</string>
 +    <string name="diag_selftest_fail">自检未触发</string>
 +    <string name="diag_selftest_wait">自检中，请稍候…</string>
@@ -11128,10 +11624,10 @@ index 30bae0c..90df4fe 100644
  </resources>
 diff --git a/app/src/test/java/com/notidoze/app/BuiltinRulesTest.kt b/app/src/test/java/com/notidoze/app/BuiltinRulesTest.kt
 new file mode 100644
-index 0000000..30d1313
+index 0000000..cf417f6
 --- /dev/null
 +++ b/app/src/test/java/com/notidoze/app/BuiltinRulesTest.kt
-@@ -0,0 +1,206 @@
+@@ -0,0 +1,308 @@
 +package com.notidoze.app
 +
 +import com.notidoze.app.data.ACTION_NAP
@@ -11233,12 +11729,29 @@ index 0000000..30d1313
 +
 +    @Test
 +    fun `unmodified legacy builtins are marked and disabled deleted ones are removed`() {
++        val base = now
++        val head = base - 60_000
 +        val legacy = listOf(
-+            RuleDraft(id = 1, enabled = false, systemCondition = SYSCOND_DND, action = ACTION_PASS),
-+            RuleDraft(id = 2, enabled = false, systemCondition = SYSCOND_RINGER, action = ACTION_PASS),
-+            RuleDraft(id = 3, enabled = false, systemCondition = SYSCOND_SCREEN_ON, action = ACTION_PASS),
-+            RuleDraft(id = 4, enabled = false, systemCondition = SYSCOND_HIGH_PRIORITY, action = ACTION_PASS),
-+            RuleDraft(id = 5, enabled = false, systemCondition = SYSCOND_CALENDAR, action = ACTION_NAP),
++            RuleDraft(
++                id = 1, enabled = false, systemCondition = SYSCOND_DND,
++                action = ACTION_PASS, createdAt = head + 1,
++            ),
++            RuleDraft(
++                id = 2, enabled = false, systemCondition = SYSCOND_RINGER,
++                action = ACTION_PASS, createdAt = head + 2,
++            ),
++            RuleDraft(
++                id = 3, enabled = false, systemCondition = SYSCOND_SCREEN_ON,
++                action = ACTION_PASS, createdAt = head + 3,
++            ),
++            RuleDraft(
++                id = 4, enabled = false, systemCondition = SYSCOND_HIGH_PRIORITY,
++                action = ACTION_PASS, createdAt = head + 4,
++            ),
++            RuleDraft(
++                id = 5, enabled = false, systemCondition = SYSCOND_CALENDAR,
++                action = ACTION_NAP, createdAt = head + 5,
++            ),
 +            RuleDraft(
 +                id = 6,
 +                enabled = false,
@@ -11246,6 +11759,7 @@ index 0000000..30d1313
 +                windowMode = WINDOW_CUSTOM,
 +                windowStartMin = 540,
 +                windowEndMin = 1080,
++                createdAt = base + 3_000_000,
 +            ),
 +            RuleDraft(
 +                id = 7,
@@ -11254,6 +11768,7 @@ index 0000000..30d1313
 +                burstWindowMin = 5,
 +                burstCount = 5,
 +                action = ACTION_NAP,
++                createdAt = base + 3_000_001,
 +            ),
 +        )
 +
@@ -11274,7 +11789,66 @@ index 0000000..30d1313
 +    }
 +
 +    @Test
++    fun `same shaped rule outside the seed time cluster stays user`() {
++        val base = now
++        val head = base - 60_000
++        val rules = listOf(
++            // 两条时间槽可互相印证，构成 seed 时间簇
++            RuleDraft(
++                id = 1, enabled = false, systemCondition = SYSCOND_DND,
++                action = ACTION_PASS, createdAt = head + 1,
++            ),
++            RuleDraft(
++                id = 2, enabled = true, systemCondition = SYSCOND_BURST,
++                burstWindowMin = 5, burstCount = 5,
++                action = ACTION_NAP, createdAt = base + 3_000_001,
++            ),
++            // 同形但 createdAt 远离 seed 簇：用户自建，保留 USER
++            RuleDraft(
++                id = 3, enabled = false, systemCondition = SYSCOND_DND,
++                action = ACTION_PASS, createdAt = base + 30L * 24 * 60 * 60 * 1000,
++            ),
++        )
++        val plan = BuiltinRules.planLegacyReconcile(rules)
++        assertEquals(setOf(1L, 2L), plan.updates.map { it.id }.toSet())
++        assertTrue(plan.updates.none { it.id == 3L })
++    }
++
++    @Test
++    fun `single matching row without corroborating cluster stays user`() {
++        // 只有一条同形规则时无法确认 seed 时间簇，保守保留为「我的」
++        val rule = RuleDraft(
++            id = 1,
++            enabled = false,
++            systemCondition = SYSCOND_DND,
++            action = ACTION_PASS,
++            createdAt = now - 60_000 + 1,
++        )
++        val plan = BuiltinRules.planLegacyReconcile(listOf(rule))
++        assertTrue(plan.updates.isEmpty())
++        assertTrue(plan.deleteIds.isEmpty())
++    }
++
++    @Test
++    fun `lost datastore flag with existing rules is treated as legacy`() {
++        assertEquals(
++            BuiltinRules.SEED_VERSION_LEGACY,
++            BuiltinRules.effectiveSeedVersion(BuiltinRules.SEED_VERSION_NONE, hasRules = true),
++        )
++        assertEquals(
++            BuiltinRules.SEED_VERSION_NONE,
++            BuiltinRules.effectiveSeedVersion(BuiltinRules.SEED_VERSION_NONE, hasRules = false),
++        )
++        assertEquals(
++            BuiltinRules.SEED_VERSION_CURRENT,
++            BuiltinRules.effectiveSeedVersion(BuiltinRules.SEED_VERSION_CURRENT, hasRules = true),
++        )
++    }
++
++    @Test
 +    fun `modified legacy builtin stays a user rule`() {
++        val base = now
++        val head = base - 60_000
 +        // 用户改过勿扰规则（加了关键词）→ 字段指纹不再匹配，保留为「我的」
 +        val modified = RuleDraft(
 +            id = 1,
@@ -11282,23 +11856,47 @@ index 0000000..30d1313
 +            systemCondition = SYSCOND_DND,
 +            keyword = "bank",
 +            action = ACTION_PASS,
++            createdAt = head + 1,
 +        )
-+        val plan = BuiltinRules.planLegacyReconcile(listOf(modified))
-+        assertTrue(plan.updates.isEmpty())
++        // 两条正常旧内置用于印证 seed 时间簇
++        val schedule = RuleDraft(
++            id = 2, enabled = false, action = ACTION_PASS,
++            windowMode = WINDOW_CUSTOM, windowStartMin = 540, windowEndMin = 1080,
++            createdAt = base + 3_000_000,
++        )
++        val burst = RuleDraft(
++            id = 3, enabled = true, systemCondition = SYSCOND_BURST,
++            burstWindowMin = 5, burstCount = 5,
++            action = ACTION_NAP, createdAt = base + 3_000_001,
++        )
++        val plan = BuiltinRules.planLegacyReconcile(listOf(modified, schedule, burst))
++        assertTrue(plan.updates.none { it.id == 1L })
++        assertEquals(
++            setOf(SEED_KEY_SCHEDULE, SEED_KEY_BURST),
++            plan.updates.map { it.seedKey }.toSet(),
++        )
 +        assertTrue(plan.deleteIds.isEmpty())
 +    }
 +
 +    @Test
 +    fun `enabled removed builtin is kept instead of deleted`() {
++        val base = now
++        val head = base - 60_000
++        val dnd = RuleDraft(
++            id = 1, enabled = false, systemCondition = SYSCOND_DND,
++            action = ACTION_PASS, createdAt = head + 1,
++        )
 +        val enabledRinger = RuleDraft(
 +            id = 2,
 +            enabled = true,
 +            systemCondition = SYSCOND_RINGER,
 +            action = ACTION_PASS,
++            createdAt = head + 2,
 +        )
-+        val plan = BuiltinRules.planLegacyReconcile(listOf(enabledRinger))
++        val plan = BuiltinRules.planLegacyReconcile(listOf(dnd, enabledRinger))
 +        assertTrue(plan.deleteIds.isEmpty())
-+        assertTrue(plan.updates.isEmpty())
++        assertEquals(setOf(SEED_KEY_DND), plan.updates.map { it.seedKey }.toSet())
++        assertTrue(plan.updates.none { it.id == 2L })
 +    }
 +
 +    @Test

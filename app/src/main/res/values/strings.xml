@@ -37,49 +37,23 @@
     <string name="widget_button_wake_all">全部叫醒</string>
 
     <!-- 首页：状态 -->
-    <string name="next_wake_label">下次叫醒</string>
     <string name="no_napping">暂无打盹中的通知</string>
-    <string name="wake_in_minutes_fmt">约 %1$d 分钟后叫醒 %2$d 条通知</string>
-    <string name="paused_until_fmt">打盹已暂停至 %1$s</string>
-    <string name="resume_nap">恢复打盹</string>
 
     <!-- 首页：权限 -->
     <string name="listener_not_granted_title">尚未授予通知使用权，通知打盹无法工作</string>
-    <string name="open_listener_settings">去开启通知使用权</string>
     <string name="perm_post">发送通知</string>
-    <string name="perm_exact">精确闹钟</string>
-    <string name="perm_battery">电池白名单</string>
-    <string name="granted">已授予</string>
-    <string name="go_settings">去设置</string>
 
     <!-- 首页：基础设置 -->
-    <string name="master_switch">打盹总开关</string>
-    <string name="master_on_desc">已开启：新通知先打盹，到点统一叫醒</string>
-    <string name="master_off_desc">已关闭：所有通知保持系统原样</string>
     <string name="placeholder_switch">替身通知</string>
     <string name="placeholder_desc">打盹期间在状态栏保留一条占位提示，避免以为消息丢失</string>
-    <string name="interval_title">打盹间隔</string>
-    <string name="interval_desc">打盹中的通知在下一个网格点统一叫醒（如 30 分钟 → 每小时 :00 / :30）</string>
     <string name="minutes_fmt">%1$d 分钟</string>
-    <string name="focus_title">专注会话</string>
-    <string name="focus_desc">专注期间新通知自动打盹到专注结束</string>
-    <string name="focus_until_fmt">专注至 %1$s</string>
-    <string name="focus_stop">停止专注</string>
-    <string name="focus_custom">自定义</string>
-    <string name="advanced_expand">展开高级设置</string>
-    <string name="advanced_collapse">收起高级设置</string>
 
     <!-- 首页：高级设置 -->
     <string name="release_style_title">叫醒方式</string>
     <string name="style_individual">逐条叫醒</string>
     <string name="style_digest">合并摘要</string>
-    <string name="schedule_title">打盹时段</string>
-    <string name="schedule_desc">按时段决定何时打盹：默认时段内打盹、时段外直接放行，可用「时段外打盹」反转</string>
-    <string name="schedule_inverse">反向作息</string>
-    <string name="schedule_inverse_desc">时段外打盹，时段内直接放行</string>
     <string name="start_time_fmt">开始 %1$s</string>
     <string name="end_time_fmt">结束 %1$s</string>
-    <string name="to">至</string>
     <string name="start_time">开始时间</string>
     <string name="end_time">结束时间</string>
     <string name="ok">确定</string>
@@ -90,48 +64,27 @@
     <string name="history_keep_desc">所有记录超过保留期后自动清理，导出 CSV 可永久留存</string>
     <string name="keep_forever">不自动清理</string>
     <string name="days_fmt">%1$d 天</string>
-    <string name="keyword_title">放行关键字</string>
-    <string name="keyword_desc">标题或内容命中关键字的通知不打盹，直接送达（如：验证码、开会）</string>
     <string name="keyword_hint">例如: 验证码, 会议</string>
-    <string name="match_scope_title">匹配范围</string>
     <string name="scope_all">标题+正文</string>
     <string name="scope_title_only">仅标题</string>
     <string name="scope_text_only">仅正文</string>
     <string name="regex_title">正则模式</string>
-    <string name="regex_desc">按正则表达式匹配，多条正则用换行分隔（正则中的逗号不作为分隔符）；非法表达式自动按普通关键字处理</string>
     <string name="save">保存</string>
-    <string name="bypass_apps_title">排除应用</string>
-    <string name="bypass_apps_desc">这些应用的通知不打盹，直接送达</string>
-    <string name="bypass_apps_none">未排除任何应用</string>
-    <string name="bypass_apps_count_fmt">已排除 %1$d 个应用</string>
     <string name="select_apps">选择应用</string>
     <string name="high_priority_title">高优先级穿透</string>
-    <string name="high_priority_desc">系统标记为高优先级的通知直接放行</string>
-    <string name="linked_title">联动放行</string>
     <string name="dnd_link_title">勿扰联动</string>
-    <string name="dnd_link_desc">系统勿扰模式开启时通知直接放行</string>
     <string name="ringer_link_title">铃声联动</string>
-    <string name="ringer_link_desc">手机静音或振动时通知直接放行</string>
     <string name="screen_link_title">屏幕联动</string>
-    <string name="screen_link_desc">亮屏时通知直接放行，熄屏后才打盹</string>
     <string name="calendar_link_title">日历联动</string>
-    <string name="calendar_link_desc">日历中有忙碌日程时，通知打盹到日程结束</string>
-    <string name="calendar_perm_needed">启用前需授予读取日历权限</string>
     <string name="theme_title">主题</string>
     <string name="theme_follow_system">跟随系统</string>
     <string name="theme_light">浅色</string>
     <string name="theme_dark">深色</string>
     <string name="dynamic_color_title">动态取色</string>
     <string name="dynamic_color_desc">跟随壁纸配色（Android 12+）</string>
-    <string name="burst_title">防轰炸</string>
-    <string name="burst_desc">同一应用短时间刷屏时，超阈值后的通知自动打盹到窗口末尾</string>
     <string name="burst_window">统计窗口</string>
-    <string name="burst_threshold">触发阈值</string>
-    <string name="count_fmt">%1$d 条</string>
 
     <!-- 厂商电池引导 -->
-    <string name="vendor_hint_fmt">%1$s 的省电策略可能延迟叫醒</string>
-    <string name="vendor_hint_generic">系统省电策略可能延迟叫醒</string>
     <string name="vendor_battery_desc">厂商系统会冻结后台应用，导致到点无法准时叫醒。建议把「通知打盹」加入电池白名单 / 自启动名单。</string>
     <string name="dismiss_hint">不再提示</string>
     <string name="vendor_xiaomi">小米（MIUI / 澎湃OS）</string>
@@ -159,70 +112,38 @@
     <string name="empty_napping">没有正在打盹的通知</string>
     <string name="empty_passed">还没有放行记录</string>
     <string name="empty_released">还没有叫醒记录</string>
-    <string name="wake_at_fmt">叫醒 %1$s</string>
     <string name="snooze_again">再打盹</string>
     <string name="resnooze">重新打盹</string>
     <string name="wake_now">立即叫醒</string>
     <string name="discard">清除</string>
-    <string name="tag_burst">防轰炸</string>
-    <string name="tag_muted">静音</string>
     <string name="detail_title">通知详情</string>
     <string name="detail_open_app">打开应用</string>
-    <string name="posted_at_fmt">到达 %1$s</string>
     <string name="planned_wake_fmt">计划叫醒 %1$s</string>
     <string name="released_at_fmt">叫醒于 %1$s</string>
-    <string name="snooze_sheet_title">再打盹一会儿</string>
-    <string name="in_15min">15 分钟后</string>
-    <string name="in_1hour">1 小时后</string>
-    <string name="tonight">今晚</string>
-    <string name="tomorrow_morning">明早</string>
-    <string name="custom_time">自定义时刻</string>
     <string name="clear_search">清空</string>
     <string name="close">关闭</string>
 
     <!-- 规则 -->
     <string name="rules_title">规则</string>
-    <string name="rules_hint">未设置的 App 跟随全局</string>
     <string name="search_apps">搜索应用</string>
     <string name="rule_nap_fmt">打盹 · %1$s</string>
     <string name="rule_pass">直接放行</string>
     <string name="rule_mute">静音</string>
-    <string name="follow_global">跟随全局</string>
-    <string name="global_interval">全局间隔</string>
-    <string name="interval_desc_short">按全局间隔打盹</string>
-    <string name="rule_keyword_suffix"> · 关键字放行</string>
     <string name="action_label">动作</string>
     <string name="action_nap">打盹</string>
     <string name="action_nap_desc">撤下通知，到点统一叫醒</string>
     <string name="action_pass_desc">不打盹，保持系统原样</string>
     <string name="action_mute_desc">撤下后立即无声重发，不打扰</string>
     <string name="window_label">生效时段</string>
-    <string name="window_global">跟随全局作息</string>
     <string name="window_all_day">全天</string>
     <string name="window_custom">时段外生效</string>
     <string name="window_inverse">时段内生效</string>
-    <string name="window_inverse_desc">时段内放行，时段外打盹</string>
-    <string name="app_keyword_title">放行关键字（可选）</string>
-    <string name="app_keyword_desc">该 App 通知命中关键字时直接放行</string>
-    <string name="rules_app_fmt">打盹规则 · %1$s</string>
 
     <!-- 关键字规则 -->
-    <string name="keyword_rules_title">关键字规则</string>
-    <string name="keyword_rules_hint">不绑定 App，任意通知命中关键字即按动作处理</string>
-    <string name="keyword_rule_add">新建</string>
-    <string name="keyword_rule_empty">暂无关键字规则</string>
-    <string name="app_rules_section">按应用规则</string>
-    <string name="keyword_rule_keyword">关键字</string>
-    <string name="tag_regex">正则</string>
     <string name="delete">删除</string>
-    <string name="enabled">启用</string>
-    <string name="keyword_rule_delete_confirm_title">删除规则</string>
-    <string name="keyword_rule_delete_confirm_text">确定删除该关键字规则？</string>
 
     <!-- AI 智能 -->
     <!-- 决策原因 -->
-    <string name="nap_reason_fmt">打盹原因：%1$s</string>
-    <string name="pass_reason_fmt">放行原因：%1$s</string>
     <string name="reason_self_app">来自本应用的通知</string>
     <string name="reason_rule_nap">命中规则，按间隔打盹</string>
     <string name="reason_rule_app">应用默认行为</string>
@@ -243,7 +164,6 @@
     <string name="reason_high_priority">高优先级穿透</string>
     <string name="reason_rule_pass">应用规则放行</string>
     <string name="reason_rule_mute">应用规则静音</string>
-    <string name="reason_keyword_rule">关键字规则命中</string>
     <string name="reason_out_of_window">不在打盹时段内</string>
     <string name="reason_nap_burst">防轰炸：同应用刷屏超阈值</string>
     <string name="reason_nap_grid">按设定的间隔打盹</string>
@@ -267,43 +187,22 @@
     <string name="diag_empty">暂无记录</string>
 
     <!-- 打盹时段 / 关键字规则作用范围 -->
-    <string name="nap_in_window">时段内打盹</string>
-    <string name="nap_out_window">时段外打盹</string>
-    <string name="kw_rule_scope_fmt">作用于：%1$s</string>
-    <string name="app_keyword_empty">该应用暂无关键字规则</string>
-    <string name="app_keyword_add">添加关键字规则</string>
-    <string name="kw_rule_disabled">已停用</string>
-    <string name="window_global_desc">跟随首页「打盹时段」；选择自定义或反向时段时以本规则为准</string>
     <string name="rule_new">新建规则</string>
     <string name="rule_edit">编辑规则</string>
     <string name="rules_empty">还没有规则。规则决定哪些通知放行、静音或打盹：可限定应用、按关键词匹配、指定生效时段。点击「新建规则」开始</string>
-    <string name="rule_action_fmt">→ %1$s</string>
     <string name="keyword_chip_fmt">含「%1$s」</string>
     <string name="scope_apps_title">应用范围</string>
     <string name="scope_all_apps">全部应用</string>
     <string name="scope_pick_apps">指定应用</string>
     <string name="selected_apps_fmt">%1$d 个应用</string>
     <string name="keyword_optional">关键词（可选，留空 = 不限）</string>
-    <string name="window_custom_desc">该规则仅按时段生效：时段外跳过本条、继续匹配后续规则</string>
     <string name="rule_delete_confirm_title">删除规则</string>
     <string name="rule_delete_confirm_text">确定删除该规则？</string>
-    <string name="quick_pause">暂停 1 小时</string>
-    <string name="quick_focus">专注 1 小时</string>
     <string name="quick_wake_all">全部叫醒</string>
-    <string name="section_pass_conditions">放行条件</string>
-    <string name="section_fallback">全局兜底</string>
     <string name="move_top">置顶</string>
     <string name="move_up">上移</string>
     <string name="move_down">下移</string>
-    <string name="fallback_title">全局兜底（未命中任何规则时）</string>
-    <string name="fallback_interval_fmt">默认打盹间隔：%1$s</string>
-    <string name="fallback_schedule_fmt">打盹时段：%1$s</string>
-    <string name="fallback_schedule_on">%1$s - %2$s</string>
-    <string name="fallback_burst_fmt">防轰炸：%1$s</string>
-    <string name="on">开</string>
-    <string name="off">关</string>
     <string name="back">返回</string>
-    <string name="settings_section_strategy">拦截策略</string>
     <string name="settings_section_data">数据</string>
     <string name="settings_section_about">诊断与关于</string>
     <string name="about_gpl">基于 GPLv3 开源；放行策略参考 ReNotify 项目</string>
@@ -324,18 +223,12 @@
     <string name="open_failed">无法打开该应用</string>
     <string name="inbox_summary_fmt">%1$d 条打盹中 · 最近 %2$s 叫醒</string>
     <string name="range_all">全部</string>
-    <string name="settings_section_nap">打盹参数</string>
-    <string name="master_on_short">运行中</string>
-    <string name="master_off_short">已停止</string>
     <string name="inbox_title">打盹中</string>
     <string name="inbox_empty_title">暂时没有打盹中的通知</string>
     <string name="inbox_empty_desc">新通知会先暂存在这里；右滑立即叫醒，左滑丢弃</string>
     <string name="nap_detail_title">通知详情</string>
     <string name="nap_detail_meta_fmt">%1$s · 到达 %2$s</string>
     <string name="nap_detail_plan_fmt">计划叫醒 %1$s</string>
-    <string name="session_active_desc">这段时间内新通知不会打扰你</string>
-    <string name="inbox_swipe_hint">右滑叫醒 · 左滑清除</string>
-    <string name="master_off_title">已停止</string>
     <string name="master_off_hint">打开总开关后，新通知才会开始打盹</string>
     <string name="rules_summary_fmt">启用 %1$d / 共 %2$d · 从上到下匹配，首条生效</string>
     <string name="rules_entry_summary_fmt">启用 %1$d / 共 %2$d</string>
@@ -376,13 +269,8 @@
     <string name="nap_interval_label">打盹周期</string>
     <string name="focus_duration_label">专注时长</string>
     <string name="pause_duration_label">暂停时长</string>
-    <string name="custom_minutes">自定义</string>
     <string name="clear_napping">全部清空</string>
     <string name="clear_napping_confirm">清空后这些通知不会叫醒，可在消息页查看记录。确定清空？</string>
-    <string name="section_builtin_rules">内置规则</string>
-    <string name="section_custom_rules">自定义规则</string>
-    <string name="builtin_schedule_summary_fmt">%1$s – %2$s · 时段外放行</string>
-    <string name="builtin_burst_summary_fmt">%1$d 分钟内超过 %2$d 条 · 打盹到窗口末尾</string>
     <string name="rule_apps_count_fmt">%1$d 个应用</string>
     <string name="rule_categories_label">通知类型</string>
     <string name="rule_system_label">系统状态</string>
@@ -430,7 +318,6 @@
     <string name="status_passed">已放行</string>
     <string name="status_released">已叫醒</string>
     <string name="status_cancelled">已撤回</string>
-    <string name="yes">是</string>
     <string name="no">否</string>
     <string name="perm_checklist_title">叫醒可靠性检查</string>
     <string name="perm_checklist_desc">以下项目未就绪，可能导致通知无法拦截或叫醒延迟</string>
@@ -452,7 +339,6 @@
     <string name="perm_summary_fmt">还需完成 %1$d 项</string>
     <string name="perm_expand">展开</string>
     <string name="perm_collapse">收起</string>
-    <string name="perm_vendor_unknown">未设置</string>
     <string name="perm_optional_note">可选优化：未开启也能正常拦截与叫醒</string>
     <string name="pause_confirm_title">暂停会立即叫醒</string>
     <string name="pause_confirm_text_fmt">队列中有 %1$d 条打盹中的通知，暂停后会立即叫醒它们，之后的新通知直接放行。</string>
@@ -489,7 +375,6 @@
     <!-- 诊断与全局可用性 -->
     <string name="diag_copy">复制诊断信息</string>
     <string name="diag_copied">已复制到剪贴板</string>
-    <string name="diag_copy_failed">复制失败</string>
     <string name="diag_selftest_ok_fmt">链路正常（%1$s）</string>
     <string name="diag_selftest_fail">自检未触发</string>
     <string name="diag_selftest_wait">自检中，请稍候…</string>

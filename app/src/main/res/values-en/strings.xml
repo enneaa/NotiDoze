@@ -37,49 +37,23 @@
     <string name="widget_button_wake_all">Wake all</string>
 
     <!-- Home: status -->
-    <string name="next_wake_label">Next wake-up</string>
     <string name="no_napping">Nothing napping right now</string>
-    <string name="wake_in_minutes_fmt">Waking %2$d notifications in about %1$d min</string>
-    <string name="paused_until_fmt">Napping paused until %1$s</string>
-    <string name="resume_nap">Resume napping</string>
 
     <!-- Home: permissions -->
     <string name="listener_not_granted_title">Notification access not granted. Napping cannot work.</string>
-    <string name="open_listener_settings">Grant notification access</string>
     <string name="perm_post">Post notifications</string>
-    <string name="perm_exact">Exact alarms</string>
-    <string name="perm_battery">Battery whitelist</string>
-    <string name="granted">Granted</string>
-    <string name="go_settings">Settings</string>
 
     <!-- Home: basics -->
-    <string name="master_switch">Napping master switch</string>
-    <string name="master_on_desc">On: new notifications nap first, then wake together</string>
-    <string name="master_off_desc">Off: all notifications behave as the system default</string>
     <string name="placeholder_switch">Placeholder notification</string>
     <string name="placeholder_desc">Keep one placeholder in the status bar while napping, so messages never feel lost</string>
-    <string name="interval_title">Napping interval</string>
-    <string name="interval_desc">Napping notifications wake at the next grid point (e.g. 30 min → hourly :00 / :30)</string>
     <string name="minutes_fmt">%1$d min</string>
-    <string name="focus_title">Focus session</string>
-    <string name="focus_desc">New notifications nap until the focus session ends</string>
-    <string name="focus_until_fmt">Focused until %1$s</string>
-    <string name="focus_stop">Stop focus</string>
-    <string name="focus_custom">Custom</string>
-    <string name="advanced_expand">Show advanced settings</string>
-    <string name="advanced_collapse">Hide advanced settings</string>
 
     <!-- Home: advanced -->
     <string name="release_style_title">Wake-up style</string>
     <string name="style_individual">One by one</string>
     <string name="style_digest">Merged digest</string>
-    <string name="schedule_title">Napping hours</string>
-    <string name="schedule_desc">Nap inside the window and pass outside by default; invert with "Nap outside window"</string>
-    <string name="schedule_inverse">Invert hours</string>
-    <string name="schedule_inverse_desc">Nap outside the hours; pass through within</string>
     <string name="start_time_fmt">Start %1$s</string>
     <string name="end_time_fmt">End %1$s</string>
-    <string name="to">to</string>
     <string name="start_time">Start time</string>
     <string name="end_time">End time</string>
     <string name="ok">OK</string>
@@ -90,48 +64,27 @@
     <string name="history_keep_desc">Records older than the retention period are cleaned automatically; export CSV to keep them forever</string>
     <string name="keep_forever">Keep forever</string>
     <string name="days_fmt">%1$d days</string>
-    <string name="keyword_title">Bypass keywords</string>
-    <string name="keyword_desc">Notifications whose title or text hit a keyword skip napping (e.g. OTP, meeting)</string>
     <string name="keyword_hint">e.g. OTP, meeting</string>
-    <string name="match_scope_title">Match scope</string>
     <string name="scope_all">Title + text</string>
     <string name="scope_title_only">Title only</string>
     <string name="scope_text_only">Text only</string>
     <string name="regex_title">Regex mode</string>
-    <string name="regex_desc">Match as regular expressions, one per line (commas inside a regex are not separators); invalid patterns fall back to plain keywords</string>
     <string name="save">Save</string>
-    <string name="bypass_apps_title">Excluded apps</string>
-    <string name="bypass_apps_desc">Notifications from these apps pass through without napping</string>
-    <string name="bypass_apps_none">No apps excluded</string>
-    <string name="bypass_apps_count_fmt">%1$d apps excluded</string>
     <string name="select_apps">Select apps</string>
     <string name="high_priority_title">High-priority pass-through</string>
-    <string name="high_priority_desc">Notifications flagged high priority by the system pass through</string>
-    <string name="linked_title">Linked pass-through</string>
     <string name="dnd_link_title">Do Not Disturb</string>
-    <string name="dnd_link_desc">Pass through while system Do Not Disturb is on</string>
     <string name="ringer_link_title">Ringer mode</string>
-    <string name="ringer_link_desc">Pass through while the phone is silent or vibrating</string>
     <string name="screen_link_title">Screen on</string>
-    <string name="screen_link_desc">Pass through while the screen is on; nap only when it is off</string>
     <string name="calendar_link_title">Calendar link</string>
-    <string name="calendar_link_desc">While a busy calendar event is ongoing, notifications nap until it ends</string>
-    <string name="calendar_perm_needed">Calendar permission is required to enable this</string>
     <string name="theme_title">Theme</string>
     <string name="theme_follow_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="dynamic_color_title">Dynamic color</string>
     <string name="dynamic_color_desc">Follow wallpaper colors (Android 12+)</string>
-    <string name="burst_title">Burst guard</string>
-    <string name="burst_desc">When one app floods notifications, later ones nap until the window ends</string>
     <string name="burst_window">Counting window</string>
-    <string name="burst_threshold">Threshold</string>
-    <string name="count_fmt">%1$d items</string>
 
     <!-- Vendor battery hint -->
-    <string name="vendor_hint_fmt">%1$s power saving may delay wake-ups</string>
-    <string name="vendor_hint_generic">System power saving may delay wake-ups</string>
     <string name="vendor_battery_desc">Vendor systems may freeze background apps and delay wake-ups. Add NotiDoze to the battery whitelist / auto-start list.</string>
     <string name="dismiss_hint">Don\'t show again</string>
     <string name="vendor_xiaomi">Xiaomi (MIUI / HyperOS)</string>
@@ -159,70 +112,38 @@
     <string name="empty_napping">No notifications napping</string>
     <string name="empty_passed">No passed records yet</string>
     <string name="empty_released">No woken records yet</string>
-    <string name="wake_at_fmt">Wake %1$s</string>
     <string name="snooze_again">Snooze</string>
     <string name="resnooze">Nap again</string>
     <string name="wake_now">Wake now</string>
     <string name="discard">Dismiss</string>
-    <string name="tag_burst">Burst</string>
-    <string name="tag_muted">Muted</string>
     <string name="detail_title">Notification details</string>
     <string name="detail_open_app">Open app</string>
-    <string name="posted_at_fmt">Arrived %1$s</string>
     <string name="planned_wake_fmt">Planned wake %1$s</string>
     <string name="released_at_fmt">Woken at %1$s</string>
-    <string name="snooze_sheet_title">Nap a little longer</string>
-    <string name="in_15min">In 15 minutes</string>
-    <string name="in_1hour">In 1 hour</string>
-    <string name="tonight">Tonight</string>
-    <string name="tomorrow_morning">Tomorrow morning</string>
-    <string name="custom_time">Custom time</string>
     <string name="clear_search">Clear</string>
     <string name="close">Close</string>
 
     <!-- Rules -->
     <string name="rules_title">Rules</string>
-    <string name="rules_hint">Apps without a rule follow global settings</string>
     <string name="search_apps">Search apps</string>
     <string name="rule_nap_fmt">Nap · %1$s</string>
     <string name="rule_pass">Pass through</string>
     <string name="rule_mute">Mute</string>
-    <string name="follow_global">Follow global</string>
-    <string name="global_interval">global interval</string>
-    <string name="interval_desc_short">Nap at the global interval</string>
-    <string name="rule_keyword_suffix"> · keyword bypass</string>
     <string name="action_label">Action</string>
     <string name="action_nap">Nap</string>
     <string name="action_nap_desc">Pull the notification and wake it up on schedule</string>
     <string name="action_pass_desc">No napping, keep the system default</string>
     <string name="action_mute_desc">Pull and re-post immediately without sound</string>
     <string name="window_label">Active hours</string>
-    <string name="window_global">Follow global hours</string>
     <string name="window_all_day">All day</string>
     <string name="window_custom">Outside window</string>
     <string name="window_inverse">Inside window</string>
-    <string name="window_inverse_desc">Pass within the hours, nap outside</string>
-    <string name="app_keyword_title">Bypass keywords (optional)</string>
-    <string name="app_keyword_desc">Notifications from this app pass through when they hit a keyword</string>
-    <string name="rules_app_fmt">Napping rule · %1$s</string>
 
     <!-- Keyword rules -->
-    <string name="keyword_rules_title">Keyword rules</string>
-    <string name="keyword_rules_hint">App-independent: any notification matching a keyword is handled by the rule action</string>
-    <string name="keyword_rule_add">New</string>
-    <string name="keyword_rule_empty">No keyword rules yet</string>
-    <string name="app_rules_section">Per-app rules</string>
-    <string name="keyword_rule_keyword">Keyword</string>
-    <string name="tag_regex">regex</string>
     <string name="delete">Delete</string>
-    <string name="enabled">Enabled</string>
-    <string name="keyword_rule_delete_confirm_title">Delete rule</string>
-    <string name="keyword_rule_delete_confirm_text">Delete this keyword rule?</string>
 
     <!-- AI -->
     <!-- Decision reasons -->
-    <string name="nap_reason_fmt">Napping because: %1$s</string>
-    <string name="pass_reason_fmt">Passed because: %1$s</string>
     <string name="reason_self_app">From NotiDoze itself</string>
     <string name="reason_rule_nap">Matched a rule, napping by interval</string>
     <string name="reason_rule_app">App default behavior</string>
@@ -243,7 +164,6 @@
     <string name="reason_high_priority">High-priority pass-through</string>
     <string name="reason_rule_pass">Passed by app rule</string>
     <string name="reason_rule_mute">Muted by app rule</string>
-    <string name="reason_keyword_rule">Matched a keyword rule</string>
     <string name="reason_out_of_window">Outside napping hours</string>
     <string name="reason_nap_burst">Burst guard: app flooded notifications</string>
     <string name="reason_nap_grid">Napping at the set interval</string>
@@ -267,43 +187,22 @@
     <string name="diag_empty">No records</string>
 
     <!-- Nap window / keyword rule scope -->
-    <string name="nap_in_window">Nap inside window</string>
-    <string name="nap_out_window">Nap outside window</string>
-    <string name="kw_rule_scope_fmt">Applies to: %1$s</string>
-    <string name="app_keyword_empty">No keyword rules for this app yet</string>
-    <string name="app_keyword_add">Add keyword rule</string>
-    <string name="kw_rule_disabled">Disabled</string>
-    <string name="window_global_desc">Follows the global "Napping hours" on Home; a custom or inverse window on this rule takes precedence</string>
     <string name="rule_new">New rule</string>
     <string name="rule_edit">Edit rule</string>
     <string name="rules_empty">No rules yet. A rule decides which notifications pass, get muted, or nap — scope by apps, match keywords, restrict to hours. Tap "New rule" to start</string>
-    <string name="rule_action_fmt">→ %1$s</string>
     <string name="keyword_chip_fmt">contains \"%1$s\"</string>
     <string name="scope_apps_title">App scope</string>
     <string name="scope_all_apps">All apps</string>
     <string name="scope_pick_apps">Pick apps</string>
     <string name="selected_apps_fmt">%1$d apps</string>
     <string name="keyword_optional">Keyword (optional, blank = any)</string>
-    <string name="window_custom_desc">The rule applies only inside the window; outside it is skipped and matching continues</string>
     <string name="rule_delete_confirm_title">Delete rule</string>
     <string name="rule_delete_confirm_text">Delete this rule?</string>
-    <string name="quick_pause">Pause 1 hour</string>
-    <string name="quick_focus">Focus 1 hour</string>
     <string name="quick_wake_all">Wake all</string>
-    <string name="section_pass_conditions">Pass conditions</string>
-    <string name="section_fallback">Global fallback</string>
     <string name="move_top">Move to top</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
-    <string name="fallback_title">Global fallback (when no rule matches)</string>
-    <string name="fallback_interval_fmt">Default nap interval: %1$s</string>
-    <string name="fallback_schedule_fmt">Napping hours: %1$s</string>
-    <string name="fallback_schedule_on">%1$s - %2$s</string>
-    <string name="fallback_burst_fmt">Burst guard: %1$s</string>
-    <string name="on">On</string>
-    <string name="off">Off</string>
     <string name="back">Back</string>
-    <string name="settings_section_strategy">Interception strategy</string>
     <string name="settings_section_data">Data</string>
     <string name="settings_section_about">Diagnostics &amp; about</string>
     <string name="about_gpl">GPLv3 open source; pass-through policy references the ReNotify project</string>
@@ -324,18 +223,12 @@
     <string name="open_failed">Cannot open this app</string>
     <string name="inbox_summary_fmt">%1$d napping · next wake %2$s</string>
     <string name="range_all">All time</string>
-    <string name="settings_section_nap">Napping</string>
-    <string name="master_on_short">On</string>
-    <string name="master_off_short">Paused</string>
     <string name="inbox_title">Napping</string>
     <string name="inbox_empty_title">Nothing is napping right now</string>
     <string name="inbox_empty_desc">New notifications wait here; swipe right to wake, left to discard</string>
     <string name="nap_detail_title">Notification</string>
     <string name="nap_detail_meta_fmt">%1$s · received %2$s</string>
     <string name="nap_detail_plan_fmt">Scheduled for %1$s</string>
-    <string name="session_active_desc">New notifications stay quiet during this time</string>
-    <string name="inbox_swipe_hint">Swipe right to wake · left to dismiss</string>
-    <string name="master_off_title">Paused</string>
     <string name="master_off_hint">Turn the master switch on to start napping new notifications</string>
     <string name="rules_summary_fmt">%1$d enabled / %2$d total · top-down, first match wins</string>
     <string name="rules_entry_summary_fmt">%1$d enabled / %2$d total</string>
@@ -376,13 +269,8 @@
     <string name="nap_interval_label">Nap interval</string>
     <string name="focus_duration_label">Focus duration</string>
     <string name="pause_duration_label">Pause duration</string>
-    <string name="custom_minutes">Custom</string>
     <string name="clear_napping">Clear all</string>
     <string name="clear_napping_confirm">These notifications will not wake and remain in Messages. Clear them?</string>
-    <string name="section_builtin_rules">Built-in rules</string>
-    <string name="section_custom_rules">Custom rules</string>
-    <string name="builtin_schedule_summary_fmt">%1$s – %2$s · pass outside hours</string>
-    <string name="builtin_burst_summary_fmt">More than %2$d in %1$d min · nap to window end</string>
     <string name="rule_apps_count_fmt">%1$d apps</string>
     <string name="rule_categories_label">Notification type</string>
     <string name="rule_system_label">System state</string>
@@ -430,7 +318,6 @@
     <string name="status_passed">Passed</string>
     <string name="status_released">Woken</string>
     <string name="status_cancelled">Discarded</string>
-    <string name="yes">Yes</string>
     <string name="no">No</string>
     <string name="perm_checklist_title">Wake-up reliability check</string>
     <string name="perm_checklist_desc">The items below are not ready; notifications may not be intercepted or wake-ups may be delayed.</string>
@@ -452,7 +339,6 @@
     <string name="perm_summary_fmt">%1$d item(s) left</string>
     <string name="perm_expand">Expand</string>
     <string name="perm_collapse">Collapse</string>
-    <string name="perm_vendor_unknown">Not set</string>
     <string name="perm_optional_note">Optional: snoozing and wake-ups work without it</string>
     <string name="pause_confirm_title">Pausing wakes notifications now</string>
     <string name="pause_confirm_text_fmt">%1$d notification(s) are napping. Pausing wakes them immediately; new notifications pass through afterwards.</string>
@@ -489,7 +375,6 @@
     <!-- Diagnostics & global usability -->
     <string name="diag_copy">Copy diagnostics</string>
     <string name="diag_copied">Copied to clipboard</string>
-    <string name="diag_copy_failed">Copy failed</string>
     <string name="diag_selftest_ok_fmt">Chain OK (%1$s)</string>
     <string name="diag_selftest_fail">Self-test not triggered</string>
     <string name="diag_selftest_wait">Running self-test…</string>

@@ -61,6 +61,25 @@ object BuiltinRules {
     /** 「指定应用放行」模板：先选应用，再落成一条 packages 放行规则 */
     const val TEMPLATE_BYPASS_APPS = "bypass_apps"
 
+    /** 旧版 seed 的时间布局（相对首次写入时刻，单位 ms） */
+    private const val HEAD_OFFSET_MS = -60_000L
+    private const val SCHEDULE_OFFSET_MS = 3_000_000L
+    private const val BURST_OFFSET_MS = 3_000_001L
+
+    /** 指纹时间容差：同一次 seed 写入的行偶尔会被数据库/时钟抖动影响 */
+    private const val CLUSTER_TOLERANCE_MS = 5_000L
+
+    /** 旧「排除应用」最多按包生成多少条，用于识别 bypass 的时间槽 */
+    private const val BYPASS_SLOT_MAX = 1_000
+
+    /**
+     * DataStore 标记丢失兜底：版本 0 但库里已有规则时按旧版（1）处理，
+     * 走指纹整理而不是重新 seed，避免重复写入 3 条内置。
+     */
+    fun effectiveSeedVersion(storedVersion: Int, hasRules: Boolean): Int =
+        if (storedVersion == SEED_VERSION_NONE && hasRules) SEED_VERSION_LEGACY
+        else storedVersion
+
     /**
      * 新装 seed：3 条固定内置 + 旧「排除应用」非空时按包生成 bypass 内置。
      * 顺序（createdAt）即优先级：勿扰联动 → 排除应用 → 打盹时段 → 防轰炸。
@@ -158,10 +177,14 @@ object BuiltinRules {
         val deleteIds = mutableListOf<Long>()
         var marked = 0
         var removed = 0
+        // 先推断本次旧版 seed 的时间基准；推断不出（不足 2 条吻合）则一律保留 USER
+        val seedBase = seedClusterBase(rules)
         rules.filter {
             !it.appDefault && it.source == RULE_SOURCE_USER && it.seedVersion == null
         }.forEach { rule ->
             val key = legacyBuiltinKey(rule) ?: return@forEach
+            // 字段完全匹配之外，createdAt 还必须落在旧 seed 的时间簇内
+            if (seedBase == null || !inSeedCluster(rule.createdAt, seedBase, key)) return@forEach
             if (key in REMOVED_BUILTIN_KEYS) {
                 // 启用过的保持原样（继续作为「我的」规则）；未启用的移出列表
                 if (rule.enabled) return@forEach
@@ -182,6 +205,67 @@ object BuiltinRules {
             markedBuiltin = marked,
             removedFromList = removed,
         )
+    }
+
+    /**
+     * 从旧内置的固定时间槽反推 seed 基准时间：
+     * 只有至少 2 条规则的时间槽能互相印证时才认为存在 seed 时间簇，
+     * 避免把孤立的同形用户规则误判为内置。
+     */
+    fun seedClusterBase(rules: List<RuleDraft>): Long? {
+        val candidates = rules.filter {
+            !it.appDefault && it.source == RULE_SOURCE_USER && it.seedVersion == null
+        }.mapNotNull { rule ->
+            when (val key = legacyBuiltinKey(rule)) {
+                null -> null
+                SEED_KEY_SCHEDULE -> rule.createdAt - SCHEDULE_OFFSET_MS
+                SEED_KEY_BURST -> rule.createdAt - BURST_OFFSET_MS
+                else -> legacyHeadSlot(key)?.let { rule.createdAt - HEAD_OFFSET_MS - it }
+            }
+        }.distinct()
+        if (candidates.isEmpty()) return null
+
+        var best: Long? = null
+        var bestScore = 0
+        candidates.forEach { base ->
+            val score = rules.count { rule ->
+                !rule.appDefault && rule.source == RULE_SOURCE_USER && rule.seedVersion == null &&
+                    legacyBuiltinKey(rule)?.let { inSeedCluster(rule.createdAt, base, it) } == true
+            }
+            if (score > bestScore) {
+                best = base
+                bestScore = score
+            }
+        }
+        return if (bestScore >= 2) best else null
+    }
+
+    /** 旧内置的固定时间槽：勿扰 1、铃声 2、屏幕 3、高优先级 4、日历 5 */
+    private fun legacyHeadSlot(key: String): Long? = when (key) {
+        SEED_KEY_DND -> 1L
+        LEGACY_KEY_RINGER -> 2L
+        LEGACY_KEY_SCREEN -> 3L
+        LEGACY_KEY_HIGH_PRIORITY -> 4L
+        LEGACY_KEY_CALENDAR -> 5L
+        else -> null
+    }
+
+    private fun inSeedCluster(createdAt: Long, base: Long, key: String): Boolean {
+        val delta = createdAt - base
+        return when {
+            key == SEED_KEY_SCHEDULE ->
+                kotlin.math.abs(delta - SCHEDULE_OFFSET_MS) <= CLUSTER_TOLERANCE_MS
+            key == SEED_KEY_BURST ->
+                kotlin.math.abs(delta - BURST_OFFSET_MS) <= CLUSTER_TOLERANCE_MS
+            // bypass 按包顺序占据 head+6.. 的连续槽位，接受该区间
+            key.startsWith(SEED_KEY_BYPASS_PREFIX) -> {
+                val slot = delta - HEAD_OFFSET_MS
+                slot >= 6 && slot <= 6 + BYPASS_SLOT_MAX
+            }
+            else -> legacyHeadSlot(key)?.let { slot ->
+                kotlin.math.abs(delta - HEAD_OFFSET_MS - slot) <= CLUSTER_TOLERANCE_MS
+            } ?: false
+        }
     }
 
     /**

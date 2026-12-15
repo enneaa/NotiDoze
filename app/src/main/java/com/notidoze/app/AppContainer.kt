@@ -123,18 +123,21 @@ class AppContainer(context: Context) {
 
     /**
      * 内置规则收敛入口（幂等，按内置 seed 版本执行）：
-     * - v0 新装：seed 当前 3 条 + 旧「排除应用」按包生成的内置；
-     * - v1 老用户：按字段指纹只标记未修改的旧内置，未修改且未启用的 4 条已删除内置移出列表；
+     * - v0 新装（库为空）：seed 当前 3 条 + 旧「排除应用」按包生成的内置；
+     * - v0 但库里已有规则（DataStore 标记丢失）：按 legacy 处理，只做指纹整理，绝不重复 seed；
+     * - v1 老用户：按字段指纹 + seed 时间簇只标记未修改的旧内置，
+     *   未修改且未启用的 4 条已删除内置移出列表；
      * - v2：已完成，直接返回。
      * 返回值用于一次性结果提示（0 表示无需提示）。
      */
     suspend fun seedBuiltinRulesIfNeeded(): Int {
         val s = settings.current()
-        return when (s.builtinSeedVersion) {
+        val existing = rules.drafts()
+        return when (BuiltinRules.effectiveSeedVersion(s.builtinSeedVersion, existing.isNotEmpty())) {
             BuiltinRules.SEED_VERSION_CURRENT -> 0
 
             BuiltinRules.SEED_VERSION_LEGACY -> {
-                val plan = BuiltinRules.planLegacyReconcile(rules.drafts())
+                val plan = BuiltinRules.planLegacyReconcile(existing)
                 plan.updates.forEach { rules.save(it) }
                 plan.deleteIds.forEach { rules.delete(it) }
                 settings.setBuiltinSeedVersion(BuiltinRules.SEED_VERSION_CURRENT)
@@ -147,7 +150,7 @@ class AppContainer(context: Context) {
             else -> {
                 // 不以「已有任意规则」作为跳过条件；同 seedKey 已存在时自动跳过，保证幂等
                 val seeds = BuiltinRules.mergeSeeds(
-                    existing = rules.drafts(),
+                    existing = existing,
                     seeds = BuiltinRules.newInstallSeeds(s, System.currentTimeMillis()),
                 )
                 if (seeds.isNotEmpty()) rules.saveAll(seeds)
