@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#E8EAED</color>
+
+    <!-- 桌面小部件（浅色）：文字与背景对比度 ≥ 4.5:1 -->
+    <color name="widget_bg">#FFF7F2FA</color>
+    <color name="widget_text_primary">#FF1C1B1F</color>
+    <color name="widget_text_secondary">#FF49454F</color>
+    <color name="widget_button_container">#FF6750A4</color>
+    <color name="widget_button_container_pressed">#FF53409B</color>
+    <color name="widget_button_label">#FFFFFFFF</color>
 </resources>

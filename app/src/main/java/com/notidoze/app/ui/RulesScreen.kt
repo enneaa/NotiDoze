@@ -2,26 +2,41 @@ package com.notidoze.app.ui
 
 import android.Manifest
 import android.app.Notification
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -33,21 +48,23 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,11 +73,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.notidoze.app.NotiDozeApp
 import com.notidoze.app.R
 import com.notidoze.app.data.ACTION_DISCARD
@@ -68,7 +95,6 @@ import com.notidoze.app.data.ACTION_MUTE
 import com.notidoze.app.data.ACTION_NAP
 import com.notidoze.app.data.ACTION_PASS
 import com.notidoze.app.data.AppSettings
-import com.notidoze.app.data.RuleEntity
 import com.notidoze.app.data.SYSCOND_BURST
 import com.notidoze.app.data.SYSCOND_CALENDAR
 import com.notidoze.app.data.SYSCOND_DND
@@ -79,22 +105,91 @@ import com.notidoze.app.data.SYSCOND_SCREEN_ON
 import com.notidoze.app.data.WINDOW_ALL_DAY
 import com.notidoze.app.data.WINDOW_CUSTOM
 import com.notidoze.app.data.WINDOW_INVERSE
+import com.notidoze.app.domain.model.RULE_SOURCE_BUILTIN
+import com.notidoze.app.domain.model.RuleDraft
+import com.notidoze.app.domain.model.SEED_KEY_SCHEDULE
+import com.notidoze.app.rules.BuiltinRules
+import com.notidoze.app.rules.RuleListState
+import com.notidoze.app.util.AppUtils
+import com.notidoze.app.util.TimeFmt
 import kotlinx.coroutines.launch
 
-/** 规则区：内置规则（时段/防轰炸/联动）+ 自定义规则 */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 首页规则入口：只显示「启用 X / 共 Y」摘要，完整规则列表在规则页。
+ * 避免首页内联全部规则导致序号与命中顺序被长列表稀释。
+ */
 @Composable
-fun RulesSection() {
+fun RulesEntry(onOpen: () -> Unit) {
+    val context = LocalContext.current
+    val rules by (context.applicationContext as NotiDozeApp).container.rules
+        .observeDrafts()
+        .collectAsState(initial = emptyList())
+    Card(onClick = onOpen, shape = Ui.CardShape) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .padding(horizontal = Ui.CardPadding, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    stringResource(R.string.rules_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    stringResource(
+                        R.string.rules_entry_summary_fmt,
+                        RuleListState.enabledCount(rules),
+                        rules.size,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private enum class RuleFilter { ALL, ENABLED, DISABLED }
+
+private fun RuleFilter.toStateFilter(): RuleListState.Filter = when (this) {
+    RuleFilter.ALL -> RuleListState.Filter.ALL
+    RuleFilter.ENABLED -> RuleListState.Filter.ENABLED
+    RuleFilter.DISABLED -> RuleListState.Filter.DISABLED
+}
+
+/** 规则页：单列表按实际顺序编号，不折叠、不按来源分组 */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun RulesView(onBack: () -> Unit) {
     val context = LocalContext.current
     val container = (context.applicationContext as NotiDozeApp).container
     val scope = rememberCoroutineScope()
-    val ruleDao = container.database.ruleDao()
+    val ruleRepository = container.rules
 
-    val rules by ruleDao.allFlow().collectAsState(initial = emptyList())
+    val rules by ruleRepository.observeDrafts().collectAsState(initial = emptyList())
+    val appDefaults by ruleRepository.observeAppDefaults().collectAsState(initial = emptyList())
     val settings by container.settings.settings.collectAsState(initial = AppSettings())
 
-    var editing by remember { mutableStateOf<RuleEntity?>(null) }
-    var deleteTarget by remember { mutableStateOf<RuleEntity?>(null) }
+    var editing by remember { mutableStateOf<RuleDraft?>(null) }
+    var deleteTarget by remember { mutableStateOf<RuleDraft?>(null) }
+    var filter by remember { mutableStateOf(RuleFilter.ALL) }
+    var intervalDialog by remember { mutableStateOf(false) }
+
+    // 系统返回键 / 手势与历史、消息页一致：回首页而不是退出 App
+    BackHandler { onBack() }
 
     deleteTarget?.let { target ->
         AlertDialog(
@@ -103,7 +198,7 @@ fun RulesSection() {
             text = { Text(stringResource(R.string.rule_delete_confirm_text)) },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch { ruleDao.deleteById(target.id) }
+                    scope.launch { ruleRepository.delete(target.id) }
                     deleteTarget = null
                 }) { Text(stringResource(R.string.delete)) }
             },
@@ -120,105 +215,272 @@ fun RulesSection() {
             initial = current,
             onDismiss = { editing = null },
             onSave = { rule ->
-                scope.launch { ruleDao.put(rule) }
+                scope.launch { ruleRepository.save(rule) }
                 editing = null
             },
             onDelete = {
-                if (current.id != 0L) {
-                    scope.launch { ruleDao.deleteById(current.id) }
+                if (current.id != 0L && current.source != RULE_SOURCE_BUILTIN) {
+                    scope.launch { ruleRepository.delete(current.id) }
                 }
                 editing = null
             },
         )
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.rules_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (rules.isNotEmpty()) {
+    if (intervalDialog) {
+        AlertDialog(
+            onDismissRequest = { intervalDialog = false },
+            title = { Text(stringResource(R.string.rule_interval_label)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        stringResource(R.string.rules_subtitle_fmt, rules.size),
+                        stringResource(R.string.fallback_interval_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ChoiceChipRow(
+                        options = listOf(15, 30, 60, 120),
+                        selected = settings.defaultIntervalMin,
+                        label = { v ->
+                            if (v >= 120) stringResource(R.string.hours_fmt, v / 60)
+                            else stringResource(R.string.minutes_fmt, v)
+                        },
+                        onSelect = { m -> scope.launch { container.settings.setDefaultInterval(m) } },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { intervalDialog = false }) {
+                    Text(stringResource(R.string.ok))
+                }
+            },
+        )
+    }
+
+    ScreenScaffold(
+        title = stringResource(R.string.rules_title),
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.back),
+                )
+            }
+        },
+    ) { pad ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(pad)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // 说明与新建：只保留一条短说明，长按排序放在溢出菜单
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(
+                        R.string.rules_summary_fmt,
+                        RuleListState.enabledCount(rules),
+                        rules.size,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                )
+                FilledTonalButton(
+                    onClick = { editing = RuleDraft(createdAt = System.currentTimeMillis()) },
+                    shape = Ui.ButtonShape,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(
+                        stringResource(R.string.rule_new),
+                        modifier = Modifier.padding(start = 4.dp),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            FilledTonalButton(
-                onClick = { editing = RuleEntity(createdAt = System.currentTimeMillis()) },
-                contentPadding = PaddingValues(horizontal = 14.dp),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(
-                    stringResource(R.string.rule_new),
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-            }
-        }
 
-        if (rules.isEmpty()) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    stringResource(R.string.rules_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp),
-                )
+                listOf(
+                    RuleFilter.ALL to R.string.rules_filter_all,
+                    RuleFilter.ENABLED to R.string.rules_filter_enabled,
+                    RuleFilter.DISABLED to R.string.rules_filter_disabled,
+                ).forEach { (value, label) ->
+                    ChoiceChip(
+                        selected = filter == value,
+                        label = stringResource(label),
+                        onClick = { filter = value },
+                    )
+                }
             }
-        } else {
-            Card {
-                Column {
-                    rules.forEachIndexed { index, rule ->
-                        if (index > 0) HorizontalDivider()
-                        RuleItem(
-                            rule = rule,
-                            onClick = { editing = rule },
-                            onToggle = { enabled ->
-                                scope.launch { ruleDao.put(rule.copy(enabled = enabled)) }
-                            },
-                            onDelete = { deleteTarget = rule },
-                            onMove = { target -> moveRule(rule, target, rules, scope) { ruleDao.put(it) } },
-                        )
+
+            if (rules.isEmpty()) {
+                Card(
+                    shape = Ui.CardShape,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                ) {
+                    Text(
+                        stringResource(R.string.rules_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(Ui.CardPadding),
+                    )
+                }
+            } else {
+                Card(shape = Ui.CardShape) {
+                    Column {
+                        val visible = RuleListState.filter(rules, filter.toStateFilter())
+                        if (visible.isEmpty()) {
+                            Text(
+                                stringResource(R.string.rules_filter_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(Ui.CardPadding),
+                            )
+                        }
+                        visible.forEachIndexed { visibleIndex, (index, rule) ->
+                            // 分隔线与规则标题左对齐（16dp 行内边距 + 26dp 徽标 + 12dp 间距）
+                            if (visibleIndex > 0) HorizontalDivider(Modifier.padding(start = 54.dp))
+                            key(rule.id) {
+                                val builtin = rule.source == RULE_SOURCE_BUILTIN
+                                RuleItem(
+                                    rule = rule,
+                                    position = index + 1,
+                                    builtin = builtin,
+                                    builtinTitle = if (builtin) builtinRuleTitle(rule.seedKey) else null,
+                                    onClick = { editing = rule },
+                                    onToggle = { enabled ->
+                                        scope.launch { ruleRepository.save(rule.copy(enabled = enabled)) }
+                                    },
+                                    onDelete = { deleteTarget = rule },
+                                    onMove = { target ->
+                                        moveRule(rule, target, rules, scope) { ruleRepository.save(it) }
+                                    },
+                                    onRestore = {
+                                        rule.seedKey?.let { key ->
+                                            BuiltinRules.defaultDraft(
+                                                seedKey = key,
+                                                settings = settings,
+                                                id = rule.id,
+                                                createdAt = rule.createdAt,
+                                            )?.let { draft ->
+                                                scope.launch { ruleRepository.save(draft) }
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        // 未命中时的兜底
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-        ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(
-                    stringResource(R.string.fallback_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            AppDefaultsSection(appDefaults)
+
+            // 兜底放在规则页最底部：未命中任何规则时的网格打盹，可跳到改间隔
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { intervalDialog = true }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatusDot(MaterialTheme.colorScheme.primary)
                 Text(
                     stringResource(
-                        R.string.fallback_summary_fmt,
+                        R.string.fallback_footer_fmt,
                         stringResource(R.string.minutes_fmt, settings.defaultIntervalMin),
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 2.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/** 应用默认行为：只读展示「应用 → 动作」，空态说明跟随规则与兜底 */
+@Composable
+private fun AppDefaultsSection(defaults: List<RuleDraft>) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.app_defaults_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Card(shape = Ui.CardShape) {
+            if (defaults.isEmpty()) {
+                Text(
+                    stringResource(R.string.app_defaults_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(Ui.CardPadding),
+                )
+            } else {
+                Column {
+                    defaults.forEachIndexed { index, rule ->
+                        if (index > 0) HorizontalDivider(Modifier.padding(start = 16.dp))
+                        val pkg = rule.packages.split(',', '，', '\n')
+                            .map { it.trim() }
+                            .firstOrNull { it.isNotEmpty() }
+                            .orEmpty()
+                        val appName = remember(pkg) {
+                            if (pkg.isBlank()) "" else AppUtils.appLabel(context, pkg)
+                        }
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (pkg.isNotBlank()) {
+                                AppIcon(pkg, 24.dp, 6)
+                            }
+                            Text(
+                                appName.ifBlank { pkg },
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            val color = actionColor(rule.action)
+                            StatusDot(color)
+                            Text(
+                                ruleActionText(rule),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = color,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -227,11 +489,11 @@ fun RulesSection() {
 private enum class MoveTarget { TOP, UP, DOWN }
 
 private fun moveRule(
-    rule: RuleEntity,
+    rule: RuleDraft,
     target: MoveTarget,
-    rules: List<RuleEntity>,
+    rules: List<RuleDraft>,
     scope: kotlinx.coroutines.CoroutineScope,
-    save: suspend (RuleEntity) -> Unit,
+    save: suspend (RuleDraft) -> Unit,
 ) {
     val index = rules.indexOfFirst { it.id == rule.id }
     if (index < 0) return
@@ -253,68 +515,240 @@ private fun moveRule(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RuleItem(
-    rule: RuleEntity,
+    rule: RuleDraft,
+    position: Int,
+    builtin: Boolean,
+    builtinTitle: String?,
     onClick: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onMove: (MoveTarget) -> Unit,
+    onRestore: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    val actionColor = when (rule.action) {
-        ACTION_PASS -> MaterialTheme.colorScheme.primary
-        ACTION_MUTE -> MaterialTheme.colorScheme.tertiary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    val color = if (rule.enabled) actionColor(rule.action)
+    else MaterialTheme.colorScheme.onSurfaceVariant
+    val titleText = builtinTitle ?: ruleConditionText(rule)
+    val summaryText = if (builtin) ruleConditionText(rule).takeIf { it != titleText } else null
+    val metaText = ruleMetaText(rule)
+    val actionText = if (rule.seedKey == SEED_KEY_SCHEDULE) {
+        stringResource(R.string.schedule_set_window)
+    } else {
+        ruleActionText(rule)
     }
-    Box {
-        Row(
+    // 读屏播报：先报序号与来源，再报条件、元数据与动作
+    var spoken = stringResource(R.string.rule_position_fmt, position)
+    spoken = stringResource(
+        R.string.dot_fmt,
+        spoken,
+        stringResource(if (builtin) R.string.rule_source_builtin else R.string.rule_source_user),
+    )
+    listOfNotNull(titleText, summaryText, metaText, actionText).forEach {
+        spoken = stringResource(R.string.dot_fmt, spoken, it)
+    }
+    if (!rule.enabled) {
+        spoken = stringResource(R.string.dot_fmt, spoken, stringResource(R.string.rule_disabled_tag))
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .animateItemPlacement(position)
+            .heightIn(min = Ui.RowMinHeight)
+            .combinedClickable(onClick = onClick, onLongClick = { menuOpen = true })
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // 序号徽标：1 起，帮助理解匹配顺序
+        Box(
             Modifier
-                .fillMaxWidth()
-                .combinedClickable(onClick = onClick, onLongClick = { menuOpen = true })
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(Modifier.weight(1f)) {
+            Text(
+                position.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .clearAndSetSemantics { contentDescription = spoken },
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    ruleConditionText(rule),
-                    style = MaterialTheme.typography.bodyLarge,
+                    titleText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     color = if (rule.enabled) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                SourceBadge(builtin)
+                if (!rule.enabled) {
+                    DisabledTag()
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                StatusDot(color)
                 Text(
-                    ruleActionText(rule),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (rule.enabled) actionColor
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
+                    actionText,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = color,
                 )
             }
-            Switch(checked = rule.enabled, onCheckedChange = onToggle)
+            // 条件摘要（内置规则标题与条件分开；自定义规则标题即条件摘要）
+            summaryText?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            // 元数据（时段 / 防轰炸窗口）单独一行，与标题左对齐
+            metaText?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.move_top)) },
-                onClick = { menuOpen = false; onMove(MoveTarget.TOP) },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.move_up)) },
-                onClick = { menuOpen = false; onMove(MoveTarget.UP) },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.move_down)) },
-                onClick = { menuOpen = false; onMove(MoveTarget.DOWN) },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.delete)) },
-                onClick = { menuOpen = false; onDelete() },
-            )
+        Box {
+            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.Filled.MoreVert,
+                    contentDescription = stringResource(R.string.more_actions),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (builtin) {
+                    // 内置不可删除，可启停/编辑/恢复默认
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.rule_restore_default)) },
+                        onClick = { menuOpen = false; onRestore() },
+                    )
+                } else {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.move_top)) },
+                        onClick = { menuOpen = false; onMove(MoveTarget.TOP) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.move_up)) },
+                        onClick = { menuOpen = false; onMove(MoveTarget.UP) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.move_down)) },
+                        onClick = { menuOpen = false; onMove(MoveTarget.DOWN) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.delete)) },
+                        onClick = { menuOpen = false; onDelete() },
+                    )
+                }
+            }
+        }
+        // 触摸目标保持 >= 48dp，避免误触
+        Box(
+            Modifier.size(48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Switch(checked = rule.enabled, onCheckedChange = onToggle)
         }
     }
 }
 
-private fun fmtMin(min: Int): String =
-    String.format(java.util.Locale.getDefault(), "%02d:%02d", min / 60, min % 60)
+/** 来源徽标：内置（secondaryContainer）/ 我的（surfaceContainerHighest） */
+@Composable
+private fun SourceBadge(builtin: Boolean) {
+    Text(
+        stringResource(if (builtin) R.string.rule_source_builtin else R.string.rule_source_user),
+        style = MaterialTheme.typography.labelSmall,
+        color = if (builtin) MaterialTheme.colorScheme.onSecondaryContainer
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(
+                if (builtin) MaterialTheme.colorScheme.secondaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerHighest
+            )
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
+}
+
+@Composable
+private fun DisabledTag() {
+    Text(
+        stringResource(R.string.rule_disabled_tag),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
+}
+
+@Composable
+private fun actionColor(action: Int): Color = when (action) {
+    ACTION_PASS -> MaterialTheme.colorScheme.tertiary
+    ACTION_NAP -> MaterialTheme.colorScheme.primary
+    ACTION_MUTE -> MaterialTheme.colorScheme.secondary
+    else -> MaterialTheme.colorScheme.error
+}
+
+/**
+ * 列表位移动画（等价于 LazyColumn 的 animateItemPlacement）：
+ * 规则列表挂在垂直滚动内无法改用 LazyColumn，
+ * 因此按行高把「旧位置 - 新位置」换算成位移，从旧位置滑回新位置。
+ */
+@Composable
+private fun Modifier.animateItemPlacement(position: Int): Modifier {
+    val rowHeightPx = remember { mutableIntStateOf(0) }
+    var lastPosition by remember { mutableIntStateOf(position) }
+    val shift = remember { Animatable(0f) }
+    LaunchedEffect(position) {
+        val delta = (lastPosition - position) * rowHeightPx.intValue.toFloat()
+        lastPosition = position
+        if (delta != 0f && rowHeightPx.intValue > 0) {
+            shift.snapTo(delta)
+            shift.animateTo(0f, animationSpec = tween(durationMillis = 180))
+        }
+    }
+    return this
+        .onSizeChanged { rowHeightPx.intValue = it.height }
+        .graphicsLayer { translationY = shift.value }
+}
+
+/** 分钟数（0–1439）→ 系统时间制式文案，与全站时间显示保持一致 */
+@Composable
+private fun fmtMin(min: Int): String {
+    val context = LocalContext.current
+    val cal = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, min / 60)
+        set(java.util.Calendar.MINUTE, min % 60)
+    }
+    return TimeFmt.clock(context, cal.timeInMillis)
+}
 
 @Composable
 private fun categoryLabel(cat: String): String? = when (cat) {
@@ -341,7 +775,7 @@ private fun systemLabel(cond: Int): String? = when (cond) {
 }
 
 @Composable
-private fun ruleConditionText(rule: RuleEntity): String {
+private fun ruleConditionText(rule: RuleDraft): String {
     val parts = mutableListOf<String>()
     parts += if (rule.packages.isBlank()) stringResource(R.string.scope_all_apps)
     else {
@@ -353,6 +787,18 @@ private fun ruleConditionText(rule: RuleEntity): String {
         .takeIf { it.isNotEmpty() }
         ?.let { parts += it.joinToString("/") }
     systemLabel(rule.systemCondition)?.let { parts += it }
+    if (rule.keyword.isNotBlank()) {
+        parts += stringResource(R.string.keyword_chip_fmt, rule.keyword)
+    }
+    var joined = parts.firstOrNull() ?: return ""
+    parts.drop(1).forEach { p -> joined = stringResource(R.string.dot_fmt, joined, p) }
+    return joined
+}
+
+/** 规则元数据（防轰炸窗口 / 生效时段）：单独一行、12sp、弱化颜色 */
+@Composable
+private fun ruleMetaText(rule: RuleDraft): String? {
+    val parts = mutableListOf<String>()
     if (rule.systemCondition == SYSCOND_BURST) {
         parts += stringResource(
             R.string.burst_detail_fmt,
@@ -360,22 +806,27 @@ private fun ruleConditionText(rule: RuleEntity): String {
             rule.burstCount ?: 5,
         )
     }
-    if (rule.keyword.isNotBlank()) {
-        parts += stringResource(R.string.keyword_chip_fmt, rule.keyword)
-    }
     if (rule.windowMode != WINDOW_ALL_DAY &&
         rule.windowStartMin != null && rule.windowEndMin != null
     ) {
-        val window = "${fmtMin(rule.windowStartMin)}-${fmtMin(rule.windowEndMin)}"
-        parts += if (rule.windowMode == WINDOW_INVERSE)
+        val window = "${fmtMin(rule.windowStartMin)}–${fmtMin(rule.windowEndMin)}"
+        // 放行规则默认时段外生效；拦截类规则默认时段内生效
+        val appliesInside = if (rule.action == ACTION_PASS) {
+            rule.windowMode == WINDOW_INVERSE
+        } else {
+            rule.windowMode != WINDOW_INVERSE
+        }
+        parts += if (appliesInside)
             stringResource(R.string.window_inside_fmt, window)
         else stringResource(R.string.window_outside_fmt, window)
     }
-    return parts.joinToString(" · ")
+    var joined = parts.firstOrNull() ?: return null
+    parts.drop(1).forEach { p -> joined = stringResource(R.string.dot_fmt, joined, p) }
+    return joined
 }
 
 @Composable
-private fun ruleActionText(rule: RuleEntity): String = when (rule.action) {
+private fun ruleActionText(rule: RuleDraft): String = when (rule.action) {
     ACTION_PASS -> stringResource(R.string.rule_pass)
     ACTION_MUTE -> stringResource(R.string.rule_mute)
     ACTION_DISCARD -> stringResource(R.string.action_discard)
@@ -388,12 +839,12 @@ private fun ruleActionText(rule: RuleEntity): String = when (rule.action) {
 }
 
 /** 规则编辑面板 */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun RuleEditSheet(
-    initial: RuleEntity,
+    initial: RuleDraft,
     onDismiss: () -> Unit,
-    onSave: (RuleEntity) -> Unit,
+    onSave: (RuleDraft) -> Unit,
     onDelete: () -> Unit,
 ) {
     var action by remember { mutableIntStateOf(initial.action) }
@@ -411,10 +862,66 @@ private fun RuleEditSheet(
     var windowEnd by remember { mutableLongStateOf((initial.windowEndMin ?: (18 * 60)).toLong()) }
     var appPickerOpen by remember { mutableStateOf(false) }
     var windowPickerTarget by remember { mutableStateOf<String?>(null) }
+    var confirmEmptySave by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val calendarPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { resumeTick++ }
+    // 从系统授权页返回后重新判定，无需重建面板
+    val permissions = (context.applicationContext as NotiDozeApp).container.permissions
+    val calendarGranted = remember(resumeTick) { permissions.snapshot().calendar }
+    val calendarBlocked = systemCondition == SYSCOND_CALENDAR && !calendarGranted
+
+    fun buildRule(): RuleDraft = initial.copy(
+        action = action,
+        packages = packages,
+        categories = categories,
+        systemCondition = systemCondition,
+        keyword = keyword.trim(),
+        regexEnabled = regex,
+        matchScope = matchScope,
+        intervalMinutes = if (action == ACTION_NAP) interval else null,
+        windowMode = windowMode,
+        windowStartMin = if (windowMode == WINDOW_ALL_DAY) null else windowStart.toInt(),
+        windowEndMin = if (windowMode == WINDOW_ALL_DAY) null else windowEnd.toInt(),
+        burstWindowMin = if (systemCondition == SYSCOND_BURST) burstWindow else null,
+        burstCount = if (systemCondition == SYSCOND_BURST) burstCount else null,
+    )
+
+    /** 完全没有条件（应用/类型/系统/关键词/时段都为空） */
+    fun hasNoCondition(): Boolean = packages.isBlank() &&
+        categories.isBlank() &&
+        systemCondition == SYSCOND_NONE &&
+        keyword.isBlank() &&
+        windowMode == WINDOW_ALL_DAY
+
+    if (confirmEmptySave) {
+        AlertDialog(
+            onDismissRequest = { confirmEmptySave = false },
+            title = { Text(stringResource(R.string.empty_rule_confirm_title)) },
+            text = { Text(stringResource(R.string.empty_rule_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEmptySave = false
+                    onSave(buildRule())
+                }) { Text(stringResource(R.string.empty_rule_confirm_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmEmptySave = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 
     if (appPickerOpen) {
         AppPickerDialog(
@@ -465,7 +972,6 @@ private fun RuleEditSheet(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -492,44 +998,93 @@ private fun RuleEditSheet(
                 windowEndMin = windowEnd.toInt(),
             )
             Text(
-                ruleConditionText(preview) + " · " + ruleActionText(preview),
+                stringResource(
+                    R.string.dot_fmt,
+                    ruleConditionText(preview),
+                    ruleActionText(preview),
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
 
-            // 动作
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EditorLabel(stringResource(R.string.action_label))
-                val options = listOf(
-                    ACTION_NAP to R.string.action_nap,
-                    ACTION_PASS to R.string.rule_pass,
-                    ACTION_MUTE to R.string.rule_mute,
-                    ACTION_DISCARD to R.string.action_discard,
-                )
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    options.forEachIndexed { i, (value, label) ->
-                        SegmentedButton(
-                            selected = action == value,
-                            onClick = { action = value },
-                            shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                            label = { Text(stringResource(label), maxLines = 1) },
+            // 模板：只影响本次编辑，不写入数据库、不参与求值
+            if (initial.id == 0L) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EditorLabel(stringResource(R.string.template_label))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        BuiltinRules.templates.forEach { template ->
+                            ChoiceChip(
+                                selected = false,
+                                label = templateLabel(template.key),
+                                onClick = {
+                                    action = template.action
+                                    systemCondition = template.systemCondition
+                                    if (template.key == BuiltinRules.LEGACY_KEY_CALENDAR &&
+                                        !permissions.snapshot().calendar
+                                    ) {
+                                        calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR)
+                                    }
+                                },
+                            )
+                        }
+                        ChoiceChip(
+                            selected = false,
+                            label = stringResource(R.string.template_bypass_apps),
+                            onClick = {
+                                action = ACTION_PASS
+                                appPickerOpen = true
+                            },
                         )
                     }
                 }
-                Text(
-                    stringResource(
-                        when (action) {
-                            ACTION_PASS -> R.string.action_pass_desc
-                            ACTION_MUTE -> R.string.action_mute_desc
-                            ACTION_DISCARD -> R.string.action_discard_desc
-                            else -> R.string.action_nap_desc
-                        }
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            }
+
+            // 动作：纵向单选，标题 + 说明
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                EditorLabel(stringResource(R.string.action_label))
+                val options = listOf(
+                    Triple(ACTION_NAP, R.string.action_nap, R.string.action_nap_desc),
+                    Triple(ACTION_PASS, R.string.rule_pass, R.string.action_pass_desc),
+                    Triple(ACTION_MUTE, R.string.rule_mute, R.string.action_mute_desc),
+                    Triple(ACTION_DISCARD, R.string.action_discard, R.string.action_discard_desc),
                 )
+                options.forEach { (value, titleRes, descRes) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .selectable(
+                                selected = action == value,
+                                role = Role.RadioButton,
+                                onClick = { action = value },
+                            )
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RadioButton(selected = action == value, onClick = null)
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                stringResource(titleRes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                stringResource(descRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
 
             // 应用范围
@@ -557,32 +1112,64 @@ private fun RuleEditSheet(
                 }
             }
 
-            // 通知类型
+            // 通知类型：多选，空串 = 不限
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 EditorLabel(stringResource(R.string.rule_categories_label))
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
+                val categoryOptions = listOf(
+                    Notification.CATEGORY_MESSAGE to stringResource(R.string.cat_message),
+                    Notification.CATEGORY_CALL to stringResource(R.string.cat_call),
+                    Notification.CATEGORY_ALARM to stringResource(R.string.cat_alarm),
+                    Notification.CATEGORY_REMINDER to stringResource(R.string.cat_reminder),
+                    Notification.CATEGORY_EVENT to stringResource(R.string.cat_event),
+                    Notification.CATEGORY_NAVIGATION to stringResource(R.string.cat_navigation),
+                    Notification.CATEGORY_SERVICE to stringResource(R.string.cat_service),
+                    Notification.CATEGORY_PROGRESS to stringResource(R.string.cat_progress),
+                )
+                val selectedCategories = remember(categories) {
+                    categories.split(',', '，')
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .toSet()
+                }
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    val categoryOptions = listOf(
-                        Notification.CATEGORY_MESSAGE to stringResource(R.string.cat_message),
-                        Notification.CATEGORY_CALL to stringResource(R.string.cat_call),
-                        Notification.CATEGORY_ALARM to stringResource(R.string.cat_alarm),
-                        Notification.CATEGORY_REMINDER to stringResource(R.string.cat_reminder),
-                        Notification.CATEGORY_EVENT to stringResource(R.string.cat_event),
-                        Notification.CATEGORY_NAVIGATION to stringResource(R.string.cat_navigation),
-                    )
                     FilterChip(
-                        selected = categories.isBlank(),
+                        selected = selectedCategories.isEmpty(),
                         onClick = { categories = "" },
-                        label = { Text(stringResource(R.string.any)) },
+                        label = { Text(stringResource(R.string.rule_cat_any)) },
                     )
                     categoryOptions.forEach { (value, label) ->
                         FilterChip(
-                            selected = categories == value,
-                            onClick = { categories = if (categories == value) "" else value },
+                            selected = value in selectedCategories,
+                            onClick = {
+                                val next = selectedCategories.toMutableSet()
+                                if (!next.add(value)) next.remove(value)
+                                // 按固定顺序回写，保持存储串稳定
+                                categories = categoryOptions
+                                    .map { it.first }
+                                    .filter { it in next }
+                                    .joinToString(",")
+                            },
                             label = { Text(label) },
                         )
+                    }
+                }
+                // 日历联动缺少权限：常驻提示 + 去授权，且阻止保存
+                if (calendarBlocked) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.calendar_perm_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR)
+                            }
+                        ) { Text(stringResource(R.string.perm_go_grant)) }
                     }
                 }
             }
@@ -609,7 +1196,7 @@ private fun RuleEditSheet(
                             onClick = {
                                 systemCondition = value
                                 if (value == SYSCOND_CALENDAR &&
-                                    !com.notidoze.app.util.CalendarChecker.hasPermission(context)
+                                    !permissions.snapshot().calendar
                                 ) {
                                     calendarPermLauncher.launch(Manifest.permission.READ_CALENDAR)
                                 }
@@ -619,30 +1206,21 @@ private fun RuleEditSheet(
                     }
                 }
                 if (systemCondition == SYSCOND_BURST) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 5, 10).forEach { m ->
-                            FilterChip(
-                                selected = burstWindow == m,
-                                onClick = { burstWindow = m },
-                                label = { Text(stringResource(R.string.minutes_fmt, m)) },
-                            )
-                        }
-                        FilterChip(
-                            selected = burstCount == 3,
-                            onClick = { burstCount = 3 },
-                            label = { Text(stringResource(R.string.burst_count_fmt, 3)) },
-                        )
-                        FilterChip(
-                            selected = burstCount == 5,
-                            onClick = { burstCount = 5 },
-                            label = { Text(stringResource(R.string.burst_count_fmt, 5)) },
-                        )
-                        FilterChip(
-                            selected = burstCount == 10,
-                            onClick = { burstCount = 10 },
-                            label = { Text(stringResource(R.string.burst_count_fmt, 10)) },
-                        )
-                    }
+                    // 窗口与条数各占一行，窄屏 + 大字体也不截断
+                    BurstOptionRow(
+                        label = stringResource(R.string.burst_window_label),
+                        values = listOf(1, 5, 10),
+                        selectedValue = burstWindow,
+                        labelFor = { stringResource(R.string.minutes_fmt, it) },
+                        onSelect = { burstWindow = it },
+                    )
+                    BurstOptionRow(
+                        label = stringResource(R.string.burst_count_label),
+                        values = listOf(3, 5, 10),
+                        selectedValue = burstCount,
+                        labelFor = { stringResource(R.string.burst_count_fmt, it) },
+                        onSelect = { burstCount = it },
+                    )
                 }
             }
 
@@ -687,6 +1265,8 @@ private fun RuleEditSheet(
             // 时段
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 EditorLabel(stringResource(R.string.window_label))
+                // 时段语义随动作而定：放行=时段外生效（作息），拦截类=时段内生效
+                val passAction = action != ACTION_NAP && action != ACTION_MUTE && action != ACTION_DISCARD
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = windowMode == WINDOW_ALL_DAY,
@@ -696,12 +1276,26 @@ private fun RuleEditSheet(
                     FilterChip(
                         selected = windowMode == WINDOW_CUSTOM,
                         onClick = { windowMode = WINDOW_CUSTOM },
-                        label = { Text(stringResource(R.string.window_custom)) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (passAction) R.string.window_custom
+                                    else R.string.window_inverse
+                                )
+                            )
+                        },
                     )
                     FilterChip(
                         selected = windowMode == WINDOW_INVERSE,
                         onClick = { windowMode = WINDOW_INVERSE },
-                        label = { Text(stringResource(R.string.window_inverse)) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (passAction) R.string.window_inverse
+                                    else R.string.window_custom
+                                )
+                            )
+                        },
                     )
                 }
                 if (windowMode != WINDOW_ALL_DAY) {
@@ -733,48 +1327,87 @@ private fun RuleEditSheet(
                             FilterChip(
                                 selected = interval == m,
                                 onClick = { interval = m },
-                                label = { Text(stringResource(R.string.minutes_fmt, m)) },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            if (m >= 120) R.string.hours_fmt
+                                            else R.string.minutes_fmt,
+                                            if (m >= 120) m / 60 else m,
+                                        )
+                                    )
+                                },
                             )
                         }
                     }
                 }
             }
 
-            Button(
-                onClick = {
-                    onSave(
-                        initial.copy(
-                            action = action,
-                            packages = packages,
-                            categories = categories,
-                            systemCondition = systemCondition,
-                            keyword = keyword.trim(),
-                            regexEnabled = regex,
-                            matchScope = matchScope,
-                            intervalMinutes = if (action == ACTION_NAP) interval else null,
-                            windowMode = windowMode,
-                            windowStartMin = if (windowMode == WINDOW_ALL_DAY) null
-                            else windowStart.toInt(),
-                            windowEndMin = if (windowMode == WINDOW_ALL_DAY) null
-                            else windowEnd.toInt(),
-                            burstWindowMin = if (systemCondition == SYSCOND_BURST) burstWindow else null,
-                            burstCount = if (systemCondition == SYSCOND_BURST) burstCount else null,
-                        )
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.save)) }
+            // 底部操作区：避开导航栏与输入法
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = {
+                        // 无条件时先确认；日历联动缺权限时按钮本身已禁用
+                        if (hasNoCondition()) confirmEmptySave = true else onSave(buildRule())
+                    },
+                    enabled = !calendarBlocked,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.save)) }
 
-            if (initial.id != 0L) {
-                TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(R.string.delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                if (initial.id != 0L && initial.source != RULE_SOURCE_BUILTIN) {
+                    TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            stringResource(R.string.delete),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
 
             Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/** 模板标题：复用旧联动文案，避免新增一套概念 */
+@Composable
+private fun templateLabel(key: String): String = when (key) {
+    BuiltinRules.LEGACY_KEY_RINGER -> stringResource(R.string.ringer_link_title)
+    BuiltinRules.LEGACY_KEY_SCREEN -> stringResource(R.string.screen_link_title)
+    BuiltinRules.LEGACY_KEY_HIGH_PRIORITY -> stringResource(R.string.high_priority_title)
+    BuiltinRules.LEGACY_KEY_CALENDAR -> stringResource(R.string.calendar_link_title)
+    else -> stringResource(R.string.dnd_link_title)
+}
+
+/** 刷屏规则的一行：标题在上，选项在下（窄屏不挤压） */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BurstOptionRow(
+    label: String,
+    values: List<Int>,
+    selectedValue: Int,
+    labelFor: @Composable (Int) -> String,
+    onSelect: (Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            values.forEach { value ->
+                FilterChip(
+                    selected = selectedValue == value,
+                    onClick = { onSelect(value) },
+                    label = { Text(labelFor(value), maxLines = 1) },
+                )
+            }
         }
     }
 }
